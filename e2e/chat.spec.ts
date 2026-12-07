@@ -143,6 +143,53 @@ test.describe("the puppy in the corner", () => {
     await context.close();
   });
 
+  test("leaves the foot of the page at its foot, and sits on none of its links", async ({
+    browser,
+  }) => {
+    const { context, page } = await newDevice(browser);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/en");
+    const dog = page.getByTestId("chat-dog");
+    await expect(dog).toBeVisible();
+    for (const [width, height] of [
+      [1920, 1080],
+      [1280, 800],
+      [1200, 800],
+      [1024, 768],
+      [768, 1024],
+      [390, 844],
+      [360, 640],
+      [844, 390],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      // The two meet where the page ends.
+      const foot = await page.locator("footer").evaluate(
+        (footer, sits) => {
+          scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+          const box = (part: Element) => part.getBoundingClientRect();
+          const ends = document.documentElement.scrollHeight - scrollY;
+          return {
+            over: box(footer.firstElementChild!).top - box(footer).top,
+            under: ends - box(footer.lastElementChild!).bottom,
+            covered: [...footer.querySelectorAll("a, button")]
+              .filter((link) => {
+                const { left, right, top, bottom } = box(link);
+                const beside = right <= sits.x || left >= sits.x + sits.width;
+                const clear = bottom <= sits.y || top >= sits.y + sits.height;
+                return !beside && !clear;
+              })
+              .map((link) => link.textContent),
+          };
+        },
+        (await dog.boundingBox())!,
+      );
+      // No more room under what it says than over it: none is kept free for the dog.
+      expect(foot.under, `at ${width} × ${height}`).toBeLessThanOrEqual(foot.over);
+      expect(foot.covered, `at ${width} × ${height}`).toEqual([]);
+    }
+    await context.close();
+  });
+
   test("only says hello where less motion is wanted", async ({ browser }) => {
     const { context, page } = await newDevice(browser);
     await page.emulateMedia({ reducedMotion: "reduce" });
