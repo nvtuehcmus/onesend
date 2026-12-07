@@ -1,0 +1,42 @@
+{
+  "name": "onesend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "End-to-end encrypted file sharing through short-lived sessions.",
+  "type": "module",
+  "packageManager": "npm@11.6.2",
+  "engines": {
+    "node": ">=24.7"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup-dev.mjs",
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "typecheck": "turbo typecheck && tsc -p tsconfig.json",
+    "lint": "node scripts/check-structure.mjs && eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "ci": "node scripts/ci.mjs",
+    "sponsor": "node scripts/sponsor.mjs",
+    "stats": "node scripts/stats.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "prettier": "3.10.1",
+    "turbo": "2.11.13",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

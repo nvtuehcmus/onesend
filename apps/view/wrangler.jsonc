@@ -1,0 +1,34 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "onesend-view",
+  "account_id": "7231528991135d3f851b79f6cc083d80",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+
+  // The PDF viewer's page, on an origin of its own: the library that draws
+  // PDFs runs here and nowhere on the app's origin, so a PDF that finds a flaw
+  // in it reaches nothing the app holds. Served on this domain only.
+  "routes": [{ "pattern": "view.onesend.click", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // The page alone, built by apps/web/vite.view.config.ts. Every request runs
+  // the Worker first: it serves the page with its setting and policy, and
+  // nothing else of the app.
+  "assets": {
+    "directory": "../web/dist-view",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
+
+  "vars": {
+    // The only origin allowed to frame the page, and to hand it a PDF.
+    "APP_ORIGIN": "https://onesend.click"
+  }
+}

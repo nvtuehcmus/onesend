@@ -1,0 +1,14 @@
+/* The chat fills the frame; until it does, the frame is of its colour. */
+html {
+  background: #131b2c;
+}
+
+/*
+ * An iPhone zooms in on what is typed in letters smaller than 16 pixels. The
+ * chat's are 15/16 of the page's own, so on a touch screen those are larger.
+ */
+@media (pointer: coarse) {
+  html {
+    font-size: 107%;
+  }
+}

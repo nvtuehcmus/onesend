@@ -1,0 +1,39 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    // The web build has four outputs: the app, and alone the pages of the bot check, the PDF viewer and the chat.
+    "@onesend/web#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "dist-check/**", "dist-view/**", "dist-chat/**"]
+    },
+    // The Worker serves the web app's build output as its static assets.
+    "@onesend/server#build": {
+      "dependsOn": ["@onesend/web#build"],
+      "outputs": ["dist/**"]
+    },
+    // The check Worker serves the bot-check page, built on its own.
+    "@onesend/check#build": {
+      "dependsOn": ["@onesend/web#build"],
+      "outputs": ["dist/**"]
+    },
+    // The view Worker serves the PDF viewer's page, built on its own.
+    "@onesend/view#build": {
+      "dependsOn": ["@onesend/web#build"],
+      "outputs": ["dist/**"]
+    },
+    // The chat Worker serves the chat's page, built on its own.
+    "@onesend/chat#build": {
+      "dependsOn": ["@onesend/web#build"],
+      "outputs": ["dist/**"]
+    },
+    "typecheck": {}
+  }
+}

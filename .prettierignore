@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-check
+dist-view
+dist-chat
+dist-ssr
+.turbo
+.wrangler
+coverage
+playwright-report
+test-results
+package-lock.json
+worker-configuration.d.ts
+packages/protocol/vectors/*.json

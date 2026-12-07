@@ -1,0 +1,25 @@
+{
+  "name": "@onesend/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "What the web app and the server both use: the HTTP contract (routes, request and response shapes, error codes) and the cryptographic protocol (key derivation, chunk sealing, encrypted metadata, WebCrypto only). And what the Workers that serve one page for the app's frames share.",
+  "type": "module",
+  "sideEffects": [
+    "./src/contract/zod.ts"
+  ],
+  "exports": {
+    "./contract": "./src/contract/index.ts",
+    "./page": "./src/page/index.ts",
+    "./protocol": "./src/protocol/index.ts",
+    "./protocol/testing": "./src/protocol/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/contract/__test__/tsconfig.json && tsc -p src/protocol/__test__/tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "hash-wasm": "4.13.0"
+  }
+}

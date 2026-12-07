@@ -1,0 +1,23 @@
+{
+  "name": "@onesend/server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The onesend server: the app Worker (API, web app, a Durable Object per session) and the jobs Worker (scheduled sweeps, the purge queue's consumer), built from one source tree, with R2 for sealed bytes and D1 for the directory. Code is split into controller, job, service and repository layers, with what they share in src/shared.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply onesend --local && wrangler dev -c wrangler.jsonc -c wrangler.jobs.jsonc --var PAYMENT:simulated --var BOT_CHECK:none --infer-origin-from-routes=false",
+    "types": "wrangler types",
+    "typecheck": "wrangler types && tsc -p tsconfig.json",
+    "build": "wrangler deploy --dry-run --outdir dist && wrangler deploy -c wrangler.jobs.jsonc --dry-run --outdir dist/jobs",
+    "db:migrate:local": "wrangler d1 migrations apply onesend --local"
+  },
+  "dependencies": {
+    "@onesend/shared": "*",
+    "hono": "4.13.23",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.1",
+    "wrangler": "4.169.1"
+  }
+}

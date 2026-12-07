@@ -1,0 +1,175 @@
+/*
+ * The PDF viewer's page: white pages on the app's dark desk, which shows
+ * through from behind the frame.
+ */
+
+:root {
+  color-scheme: light;
+  background: transparent;
+  scrollbar-color: rgb(250 248 242 / 0.35) transparent;
+  /* pages.ts keeps the place itself when a page above turns out longer: not all browsers do. */
+  overflow-anchor: none;
+}
+
+body {
+  margin: 0;
+  background: transparent;
+  font-family: "Archivo", system-ui, sans-serif;
+}
+
+/* Wider than the window when the pages are, so that they can be moved to from side to side. */
+#view {
+  display: flow-root;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
+  padding: 1.25rem var(--side);
+}
+
+:root {
+  --side: 12px;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --side: 24px;
+  }
+}
+
+.page {
+  position: relative;
+  margin: 0 auto 1.25rem;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 20px 40px -20px rgb(0 0 0 / 0.8);
+}
+
+.page:last-child {
+  margin-bottom: 0;
+}
+
+.page canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/*
+ * The words of a page, unseen over its picture, to be selected and copied.
+ * What pdf.js's text layer needs, from its own style sheet (Apache-2.0).
+ */
+.page-text {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  transform-origin: 0 0;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.page-text[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.page-text[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.page-text[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
+.page-text :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.page-text > span {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.page-text ::selection {
+  background: rgb(42 75 155 / 0.3);
+  color: transparent;
+}
+
+.page-text br::selection {
+  background: transparent;
+}
+
+/* Asks for the password of a PDF that has one, on a slip of paper. */
+.ask {
+  display: grid;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: min(100vw - 2 * var(--side), 24rem);
+  margin: 18vh auto 0;
+  padding: 1.5rem 1.75rem;
+  background: #faf8f2;
+  color: #141b2e;
+}
+
+.ask label {
+  font-weight: 600;
+}
+
+.ask input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1.5px solid #141b2e;
+  border-radius: 0;
+  background: #fffdf8;
+  color: inherit;
+  font: inherit;
+}
+
+.ask :focus-visible {
+  outline: 2px solid #2a4b9b;
+  outline-offset: 2px;
+}
+
+.ask p {
+  margin: 0;
+  color: #b02a1f;
+  font-size: 0.9rem;
+}
+
+.ask button {
+  justify-self: start;
+  padding: 0.7rem 1.25rem;
+  border: 1.5px solid #141b2e;
+  border-radius: 0;
+  background: #141b2e;
+  color: #faf8f2;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+  font-stretch: 80%;
+  letter-spacing: 0.085em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.ask button:hover {
+  border-color: #2a4b9b;
+  background: #2a4b9b;
+}

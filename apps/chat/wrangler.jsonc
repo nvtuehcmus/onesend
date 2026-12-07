@@ -1,0 +1,42 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "onesend-chat",
+  "account_id": "7231528991135d3f851b79f6cc083d80",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+
+  // The chat's page, on an origin of its own: StepX's script runs here and
+  // nowhere on the app's origin, so it can reach nothing the app stores.
+  // Served on this domain only.
+  "routes": [{ "pattern": "chat.onesend.click", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // The page alone, built by apps/web/vite.chat.config.ts. Every request runs
+  // the Worker first: it serves the page with its settings and policy, and
+  // nothing else of the app.
+  "assets": {
+    "directory": "../web/dist-chat",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
+
+  "vars": {
+    // The only origin allowed to frame the page.
+    "APP_ORIGIN": "https://onesend.click",
+    // StepX's chat: the script that draws it and the API that script talks to.
+    "STEPX_SCRIPT": "https://widget.stepx.vn/chatbot-widget.iife.js",
+    "STEPX_API": "https://chat.api.stepx.vn",
+    // Which assistant answers, and on which of its channels. No secrets: any
+    // page with a StepX chat carries them. What keeps the assistant to this
+    // page is its list of allowed domains on StepX: chat.onesend.click is on it.
+    "STEPX_AGENT": "cmxd3zvpm000208l8zsad56cx",
+    "STEPX_CHANNEL": "cmxd4236n003508l8ldg5ru5y"
+  }
+}

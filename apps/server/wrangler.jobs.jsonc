@@ -1,0 +1,81 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // The jobs Worker: the scheduled sweeps and the consumer of the purge
+  // queues, apart from the Worker that serves the app (wrangler.jsonc). It has
+  // no address, answers no request and holds no secret. Deploy it after the
+  // app Worker: npx wrangler deploy -c wrangler.jobs.jsonc
+  "name": "onesend-jobs",
+  "account_id": "7231528991135d3f851b79f6cc083d80",
+  "main": "src/jobs.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
+
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // As for the app Worker: only what the code logs itself is kept.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
+
+  // The session objects live in the app Worker, named "onesend"; the jobs
+  // reach them there.
+  "durable_objects": {
+    "bindings": [{ "name": "SESSIONS", "class_name": "SessionObject", "script_name": "onesend" }]
+  },
+
+  // The app Worker's bucket and database, under the same binding names.
+  // Migrations are applied through wrangler.jsonc only.
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "onesend-blobs" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "onesend",
+      "database_id": "f60f16e5-25de-474b-951f-47b4335b4180",
+      "preview_database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+
+  // Times are UTC. The expressions are matched by src/job/cron.ts:
+  //   every 5 minutes  sessions past their expiry that are not yet purged
+  //   hourly           blobs that belong to no live session
+  //   daily            directory rows, reports and run logs past their retention
+  "triggers": {
+    "crons": ["*/5 * * * *", "17 * * * *", "41 3 * * *"]
+  },
+
+  // Every deletion of stored blobs is a message on onesend-purge: the session
+  // objects send what an ended session or a deleted file stored, the sweeps
+  // what they find (src/service/purge.service.ts). A round that fails is tried
+  // again three times, a minute apart; then the message moves to the dead
+  // letters, which try it again every three hours, up to 100 times (about
+  // 12.5 days). Both queues keep a message 14 days, the most Workers Paid
+  // allows; create them with
+  //   npx wrangler queues create onesend-purge --message-retention-period-secs 1209600
+  //   npx wrangler queues create onesend-purge-dlq --message-retention-period-secs 1209600
+  // A queue on the Free plan keeps a message 24 hours: lower RESEND_AFTER_MS
+  // in src/service/purge.service.ts to match there.
+  "queues": {
+    "producers": [{ "binding": "PURGE", "queue": "onesend-purge" }],
+    "consumers": [
+      {
+        "queue": "onesend-purge",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "retry_delay": 60,
+        "dead_letter_queue": "onesend-purge-dlq"
+      },
+      {
+        "queue": "onesend-purge-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 30,
+        "max_retries": 100,
+        "retry_delay": 10800
+      }
+    ]
+  }
+}
