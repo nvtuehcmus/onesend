@@ -70,7 +70,7 @@ While a onesend page is open, its connection to the visit counter (see "Counting
 ## Cookies and storage on your device
 
 - No analytics and no advertising cookies. The application loads no script from any other company.
-- If the bot check is enabled, passing it sets one cookie that proves it for one hour, from the network you passed it on. The check runs on a separate site, check.onesend.click, shown inside onesend. It loads a third-party script (Cloudflare Turnstile), and being another site it has no access to your sessions.
+- Before you create or enter a session, report one or buy a plan, a bot check may run. Passing it sets one cookie that proves it for one hour, from the network you passed it on. The check runs on a separate site, check.onesend.click, shown inside onesend. It loads a third-party script (Cloudflare Turnstile), and being another site it has no access to your sessions.
 - If you open the chat, its site (see "The chat") stores in your browser which conversation is yours, so that it can go on for half an hour after you leave.
 - Your browser stores, for each session you are in, a ticket and a key that the page can use but not read. For a session you entered by link, it also keeps the link itself, so that the page can show it again. They are removed when the session ends. If you use the paid plan, it also stores your plan key and this device's token for it, until you sign the device out. Your language choice is stored too, and so is the name your device goes by in P2P mode, once you have opened it.
 - While a file you send is not fully uploaded, your browser stores its name, size, type and last modified time, and a fingerprint (SHA-256 hash) of each part already sent, so that the upload can go on after the page is reloaded or closed. In Chrome and Edge it may also keep a reference to the file on your device, which lets the page read that file again only when you press Resume and the browser allows it. They are removed when the file is uploaded or deleted, or the session ends.
@@ -123,7 +123,7 @@ When you report a session, the service stores what you wrote, the session code, 
 
 ## Who else processes data
 
-- Cloudflare, Inc. hosts the application, stores the encrypted data and the records above, and provides the bot check when it is enabled.
+- Cloudflare, Inc. hosts the application, stores the encrypted data and the records above, and provides the bot check.
 - If you buy the paid plan or donate, the operator's bank receives your transfer, and SePay (sepay.vn) reads the account's incoming transfers to tell the service which orders are paid and which transfers are gifts.
 - If you use the chat, StepX (stepx.vn) and the providers it uses process what you write in it, and StepX what you pay from it.
 - If you write to the contact address, Cloudflare forwards your message to the operator's mailbox, which is hosted by Google.

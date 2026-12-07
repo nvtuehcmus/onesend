@@ -70,7 +70,7 @@ Trong lúc một trang onesend đang mở, kết nối đếm lượt truy cập
 ## Cookie và dữ liệu lưu trên thiết bị của bạn
 
 - Không có cookie phân tích hay quảng cáo. Ứng dụng không tải script của bất kỳ công ty nào khác.
-- Nếu bước kiểm tra chống bot được bật, vượt qua nó sẽ đặt một cookie chứng nhận điều đó trong một giờ, từ mạng bạn đã dùng khi vượt qua. Bước kiểm tra chạy trên một trang riêng, check.onesend.click, hiển thị bên trong onesend. Trang đó tải script của bên thứ ba (Cloudflare Turnstile), và vì là một trang khác nên nó không truy cập được phiên của bạn.
+- Trước khi bạn tạo hay vào phiên, gửi báo cáo hoặc mua gói, có thể có bước kiểm tra chống bot. Vượt qua bước này sẽ đặt một cookie chứng nhận điều đó trong một giờ, từ mạng bạn đã dùng khi vượt qua. Bước kiểm tra chạy trên một trang riêng, check.onesend.click, hiển thị bên trong onesend. Trang đó tải script của bên thứ ba (Cloudflare Turnstile), và vì là một trang khác nên nó không truy cập được phiên của bạn.
 - Nếu bạn mở khung chat, trang của nó (xem "Khung chat") lưu trong trình duyệt cuộc trò chuyện nào là của bạn, để bạn rời đi nửa giờ quay lại vẫn nói tiếp được.
 - Trình duyệt của bạn lưu, cho mỗi phiên bạn đang ở trong, một vé và một khoá mà trang dùng được nhưng không đọc được. Với phiên bạn vào bằng liên kết, trình duyệt còn giữ chính liên kết đó để trang hiển thị lại. Chúng bị xoá khi phiên kết thúc. Nếu bạn dùng gói trả phí, trình duyệt còn lưu khoá gói và token của thiết bị này cho khoá đó, đến khi bạn đăng xuất thiết bị. Ngôn ngữ bạn chọn cũng được lưu, và cả tên máy bạn ở chế độ Trong mạng · P2P, nếu bạn đã mở chế độ này.
 - Khi một file bạn gửi chưa tải lên xong, trình duyệt lưu tên, kích thước, loại và thời điểm sửa đổi gần nhất của file, cùng dấu vân tay (mã băm SHA-256) của từng phần đã gửi, để việc tải lên có thể tiếp tục sau khi trang được tải lại hoặc bị đóng. Trên Chrome và Edge, trình duyệt còn có thể giữ một tham chiếu tới file đó trên thiết bị, để trang đọc lại file chỉ khi bạn bấm Tiếp tục và trình duyệt cho phép. Chúng bị xoá khi file tải lên xong hoặc bị xoá, hoặc khi phiên kết thúc.
@@ -123,7 +123,7 @@ Khi bạn báo cáo một phiên, dịch vụ lưu những gì bạn viết, mã
 
 ## Những bên khác xử lý dữ liệu
 
-- Cloudflare, Inc. lưu trữ ứng dụng, lưu dữ liệu đã mã hoá và các bản ghi nêu trên, và cung cấp bước kiểm tra chống bot khi bước này được bật.
+- Cloudflare, Inc. lưu trữ ứng dụng, lưu dữ liệu đã mã hoá và các bản ghi nêu trên, và cung cấp bước kiểm tra chống bot.
 - Nếu bạn mua gói trả phí hoặc ủng hộ, ngân hàng của người vận hành nhận khoản chuyển khoản của bạn, và SePay (sepay.vn) đọc các khoản tiền vào tài khoản đó để báo cho dịch vụ biết đơn nào đã được thanh toán và khoản nào là tiền ủng hộ.
 - Nếu bạn dùng khung chat, StepX (stepx.vn) và các bên StepX sử dụng xử lý những gì bạn viết trong đó, và StepX xử lý cả những gì bạn thanh toán từ đó.
 - Nếu bạn viết cho địa chỉ liên hệ, Cloudflare chuyển tiếp thư của bạn vào hộp thư của người vận hành, do Google lưu trữ.

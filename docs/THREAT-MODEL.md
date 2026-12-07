@@ -140,7 +140,7 @@ When enabled, the Turnstile widget runs on a page of its own origin (`apps/check
 - The check page talks to no API. It hands the widget's token to the app, and only to the app's origin. The app checks the message came from the frame it opened, on the check page's origin, and exchanges the token for the cookie itself.
 - The API accepts a token only if Turnstile says it was produced on the check page's host. The HttpOnly cookie it sets names the network it was earned from (the hash used for limits), and holds for an hour.
 
-The check is off (`BOT_CHECK` `none`) until the widget's keys are configured; until then the service relies on rate limits.
+The check is on at onesend.click. An instance without it (`BOT_CHECK` `none`) relies on rate limits.
 
 ## Files shown in the page
 

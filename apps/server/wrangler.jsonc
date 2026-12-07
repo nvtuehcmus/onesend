@@ -97,7 +97,7 @@
     // "turnstile" or "none". With "turnstile", also set TURNSTILE_SITE_KEY here
     // and the TURNSTILE_SECRET_KEY secret. The widget runs on BOT_CHECK_PAGE,
     // the check Worker (apps/check) on an origin of its own, never on this one.
-    "BOT_CHECK": "none",
+    "BOT_CHECK": "turnstile",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGkom_cV_pv-ydBy",
     "BOT_CHECK_PAGE": "https://check.onesend.click/",
     // "cloudflare" or "none".
