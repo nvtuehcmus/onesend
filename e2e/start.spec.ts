@@ -47,6 +47,14 @@ test.describe("the start page", () => {
     await context.close();
   });
 
+  test("has a text box no phone zooms in on", async ({ browser }) => {
+    const { context, page } = await newDevice(browser, { hasTouch: true });
+    await page.goto("/en");
+    await typeText(page, "Hẹn 9 giờ");
+    await expect(page.locator('textarea[name="send-text"]')).toHaveCSS("font-size", "16px");
+    await context.close();
+  });
+
   test("says when the files are more than a session holds, before any is sent", async ({
     browser,
   }) => {

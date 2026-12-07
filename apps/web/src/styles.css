@@ -865,6 +865,13 @@ html[data-shell] #root {
     color: var(--ink-3);
   }
 
+  /* 16px text keeps phones from zooming in. */
+  @media (pointer: coarse) {
+    .pad {
+      font-size: 1rem;
+    }
+  }
+
   /* Progress. While something is on its way the bar wears the airmail edge. */
   .progress {
     height: 5px;
