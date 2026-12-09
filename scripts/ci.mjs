@@ -6,6 +6,8 @@ import { FRAMES } from "../apps/ui/src/bootstrap/frames.mjs";
 const steps = [
   ["format", "npx", ["prettier", "--check", "."]],
   ["structure", "node", ["scripts/check-structure.mjs"]],
+  // Lint reads the Worker types, and worker-configuration.d.ts is generated, not kept in git.
+  ["types", "npm", ["run", "types", "-w", "@onesend/server"]],
   ["lint", "npx", ["eslint", "."]],
   ["typecheck", "npx", ["turbo", "typecheck"]],
   ["types:root", "npx", ["tsc", "-p", "tsconfig.json"]],
