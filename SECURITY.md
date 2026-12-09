@@ -4,9 +4,7 @@ onesend is end-to-end encrypted file sharing. A flaw here can expose people's fi
 
 ## Reporting a vulnerability
 
-Please report privately, not in a public issue:
-
-- Email [contact@onesend.click](mailto:contact@onesend.click), with "Security" in the subject.
+Please report privately, not in a public issue: open [a private report on GitHub](https://github.com/nvtuehcmus/onesend/security/advisories/new) (the repository's Security tab, "Report a vulnerability"). Only you and the maintainer see it.
 
 Include what you found, how to reproduce it, and what an attacker could do with it. You will get an answer within three working days. Please give us a reasonable time to fix the problem before you publish it.
 

@@ -19,6 +19,11 @@ const steps = [
     ["wrangler", "deploy", "--dry-run", "-c", `apps/ui/${plugin}/wrangler.jsonc`],
   ]),
   ["audit", "npm", ["audit", "--omit=dev"]],
+  // The dev tools run here and on the machine that deploys, which holds the
+  // Cloudflare token: they fail the run on a critical vulnerability.
+  ["audit:all", "npm", ["audit", "--audit-level=critical"]],
+  // Every installed package must carry the npm registry's signature.
+  ["signatures", "npm", ["audit", "signatures"]],
 ];
 if (process.argv.includes("--e2e")) steps.push(["e2e", "npx", ["playwright", "test"]]);
 

@@ -1,0 +1,30 @@
+# Dependabot proposes updates to the packages and to the pinned GitHub Actions
+# once a week, grouped, as pull requests that CI checks and only the
+# maintainer merges. A version must be a week old before it is proposed, so
+# a release pulled for being malicious is usually gone before it gets here.
+# Security updates do not wait.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: deps
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    groups:
+      github-actions:
+        patterns: ["*"]

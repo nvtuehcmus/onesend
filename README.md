@@ -59,7 +59,7 @@ Run it from `apps/server`.
 ## Check it
 
 ```bash
-npm run ci                 # format, structure gate, lint, types, tests, builds, dependency audit
+npm run ci                 # format, structure gate, lint, types, tests, builds, dependency audits, package signatures
 npm run ci -- --e2e        # the above, then browser tests
 ```
 
@@ -152,6 +152,7 @@ onesend.click is deployed from GitHub. Only the maintainer can merge or push int
 
 - The Cloudflare token (`CLOUDFLARE_API_TOKEN`) and the Google Analytics property (`VITE_GA_MEASUREMENT_ID`) are kept in the repository's `production` environment, which admits only `main`.
 - Nothing is deployed unless the repository variable `DEPLOY_ENABLED` is `true`, so a fork only runs the checks.
+- A pull request also gets a dependency review, which fails on a new or changed package with a known high or critical vulnerability or a licence `.github/dependency-review-config.yml` does not allow, and CodeQL code scanning, which blocks the merge on a high or critical finding. Dependabot proposes package and action updates each week (`.github/dependabot.yml`).
 - To see what a deploy would do without changing anything, run the workflow by hand with "Dry run" ticked, or `node scripts/deploy.mjs --dry-run` after `npm run build`: it lists the migrations that would run and bundles every Worker.
 
 ## The paid plan

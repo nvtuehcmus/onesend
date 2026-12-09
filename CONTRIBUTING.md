@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. Report bugs and ideas as issues. Report security problems by email, as [SECURITY.md](SECURITY.md) says, never in a public issue.
+Thank you for helping. Report bugs and ideas as issues. Report security problems privately, as [SECURITY.md](SECURITY.md) says, never in a public issue.
 
 ## A pull request
 
