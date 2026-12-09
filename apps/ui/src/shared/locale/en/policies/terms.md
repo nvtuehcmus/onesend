@@ -53,6 +53,6 @@ The [Privacy Policy](/policy/privacy) describes what is stored and for how long.
 
 ## Changes and contact
 
-The operator may change these terms. Changes apply to sessions created after they are published. Questions: [contact@onesend.click](mailto:contact@onesend.click).
+The operator may change these terms. Changes apply to sessions created after they are published. Questions: [nvtuehcmus@gmail.com](mailto:nvtuehcmus@gmail.com).
 
 These terms are governed by the law of Vietnam.

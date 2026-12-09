@@ -34,7 +34,7 @@ Bạn cũng không được:
 - đoán mã phiên, mật khẩu hay liên kết không được trao cho bạn;
 - bán lại dịch vụ hay đưa nó vào một dịch vụ khác khi chưa có thoả thuận bằng văn bản của người vận hành.
 
-Nếu phát hiện lỗ hổng bảo mật, hãy viết cho [contact@onesend.click](mailto:contact@onesend.click), tiêu đề có chữ "Security", và đừng thử lỗ hổng đó trên phiên không phải của bạn.
+Nếu phát hiện lỗ hổng bảo mật, hãy viết cho [nvtuehcmus@gmail.com](mailto:nvtuehcmus@gmail.com), tiêu đề có chữ "Security", và đừng thử lỗ hổng đó trên phiên không phải của bạn.
 
 ## Khi quy định bị vi phạm
 
@@ -49,7 +49,7 @@ Xoá phiên là vĩnh viễn: file và khoá của phiên bị xoá, người v�
 
 ## Báo cáo vi phạm
 
-Dùng mục **Báo cáo vi phạm** ở cuối mỗi trang, hoặc viết cho [contact@onesend.click](mailto:contact@onesend.click). Ghi rõ mã phiên liên quan và bạn đã nhận được gì. Nếu bạn đang ở trong phiên, bạn có thể kèm bằng chứng điều đó: báo cáo khi ấy được xem là đã xác minh.
+Dùng mục **Báo cáo vi phạm** ở cuối mỗi trang, hoặc viết cho [nvtuehcmus@gmail.com](mailto:nvtuehcmus@gmail.com). Ghi rõ mã phiên liên quan và bạn đã nhận được gì. Nếu bạn đang ở trong phiên, bạn có thể kèm bằng chứng điều đó: báo cáo khi ấy được xem là đã xác minh.
 
 Cố ý báo cáo sai sự thật cũng là vi phạm quy định này.
 

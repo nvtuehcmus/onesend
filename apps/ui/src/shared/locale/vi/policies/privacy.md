@@ -137,11 +137,11 @@ Khi bạn báo cáo một phiên, dịch vụ lưu những gì bạn viết, mã
 - Cloudflare, Inc. lưu trữ ứng dụng, lưu dữ liệu đã mã hoá và các bản ghi nêu trên, và cung cấp bước kiểm tra chống bot.
 - Nếu bạn mua gói trả phí hoặc ủng hộ, ngân hàng của người vận hành nhận khoản chuyển khoản của bạn, và SePay (sepay.vn) đọc các khoản tiền vào tài khoản đó để báo cho dịch vụ biết đơn nào đã được thanh toán và khoản nào là tiền ủng hộ.
 - Nếu bạn dùng khung chat, StepX (stepx.vn) và các bên StepX sử dụng xử lý những gì bạn viết trong đó, và StepX xử lý cả những gì bạn thanh toán từ đó.
-- Nếu bạn viết cho địa chỉ liên hệ, Cloudflare chuyển tiếp thư của bạn vào hộp thư của người vận hành, do Google lưu trữ.
+- Nếu bạn viết cho địa chỉ liên hệ, thư của bạn đến thẳng hộp thư của người vận hành, do Google lưu trữ.
 - Khi Google Analytics bật, Google nhận dữ liệu nêu ở mục "Google Analytics" và xử lý cho onesend, có thể ở ngoài quốc gia của bạn, kể cả ở Hoa Kỳ.
 
 ## Quyền của bạn và cách liên hệ
 
-Bạn có thể hỏi những gì được lưu về một phiên bạn đã tạo và yêu cầu xoá: huỷ phiên sẽ làm việc đó ngay lập tức. Với mọi việc khác, hãy viết cho [contact@onesend.click](mailto:contact@onesend.click).
+Bạn có thể hỏi những gì được lưu về một phiên bạn đã tạo và yêu cầu xoá: huỷ phiên sẽ làm việc đó ngay lập tức. Với mọi việc khác, hãy viết cho [nvtuehcmus@gmail.com](mailto:nvtuehcmus@gmail.com).
 
-Người vận hành có thể cập nhật chính sách này. Ngày thay đổi gần nhất: 8 tháng 12 năm 2026.
+Người vận hành có thể cập nhật chính sách này. Ngày thay đổi gần nhất: 9 tháng 12 năm 2026.

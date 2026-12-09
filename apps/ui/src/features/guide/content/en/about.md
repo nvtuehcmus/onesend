@@ -2,7 +2,7 @@
 title: About onesend – send files and text with an 8-digit code
 description: onesend sends files, photos, videos and text between any two devices with an 8-digit code, in the browser. Encrypted before it leaves, no account, no app.
 published: 2026-12-05
-updated: 2026-12-07
+updated: 2026-12-09
 ---
 
 # About onesend
@@ -47,7 +47,7 @@ To send more or keep files longer there is **Plus**: a key for up to 3 of your d
 
 onesend is open-source software, built and run by one person. The core works and is tested, and it has had an internal security review, but no independent audit yet. Until it has one, do not rely on onesend for anything truly sensitive.
 
-Feedback, bug reports and questions: [contact@onesend.click](mailto:contact@onesend.click).
+Feedback, bug reports and questions: [nvtuehcmus@gmail.com](mailto:nvtuehcmus@gmail.com).
 
 ## Guides
 

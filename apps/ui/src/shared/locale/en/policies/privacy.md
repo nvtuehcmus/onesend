@@ -137,11 +137,11 @@ When you report a session, the service stores what you wrote, the session code, 
 - Cloudflare, Inc. hosts the application, stores the encrypted data and the records above, and provides the bot check.
 - If you buy the paid plan or donate, the operator's bank receives your transfer, and SePay (sepay.vn) reads the account's incoming transfers to tell the service which orders are paid and which transfers are gifts.
 - If you use the chat, StepX (stepx.vn) and the providers it uses process what you write in it, and StepX what you pay from it.
-- If you write to the contact address, Cloudflare forwards your message to the operator's mailbox, which is hosted by Google.
+- If you write to the contact address, your message goes straight to the operator's mailbox, which is hosted by Google.
 - While Google Analytics is on, Google receives the data described under "Google Analytics" and processes it for onesend, possibly outside your country, including in the United States.
 
 ## Your rights and how to reach us
 
-You can ask what is stored about a session you created and ask for its deletion: destroying the session does that immediately. For anything else, write to [contact@onesend.click](mailto:contact@onesend.click).
+You can ask what is stored about a session you created and ask for its deletion: destroying the session does that immediately. For anything else, write to [nvtuehcmus@gmail.com](mailto:nvtuehcmus@gmail.com).
 
-The operator may update this policy. The date of the last change: 8 December 2026.
+The operator may update this policy. The date of the last change: 9 December 2026.

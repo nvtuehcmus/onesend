@@ -34,7 +34,7 @@ You also may not:
 - guess session codes, passwords or links that were not given to you;
 - resell the service or offer it as part of another service without the operator's written agreement.
 
-If you find a security weakness, write to [contact@onesend.click](mailto:contact@onesend.click) with "Security" in the subject, and do not try it on sessions that are not yours.
+If you find a security weakness, write to [nvtuehcmus@gmail.com](mailto:nvtuehcmus@gmail.com) with "Security" in the subject, and do not try it on sessions that are not yours.
 
 ## What happens when these rules are broken
 
@@ -49,7 +49,7 @@ Deleting a session is final: its files and keys are deleted, and the operator ca
 
 ## Reporting abuse
 
-Use **Report abuse** at the bottom of any page, or write to [contact@onesend.click](mailto:contact@onesend.click). Say which session code is involved and what you received. If you are inside the session, you can attach proof of that: it lets the report be treated as verified.
+Use **Report abuse** at the bottom of any page, or write to [nvtuehcmus@gmail.com](mailto:nvtuehcmus@gmail.com). Say which session code is involved and what you received. If you are inside the session, you can attach proof of that: it lets the report be treated as verified.
 
 Reports made in bad faith are themselves a breach of this policy.
 

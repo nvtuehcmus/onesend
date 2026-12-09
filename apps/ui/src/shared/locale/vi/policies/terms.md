@@ -53,6 +53,6 @@ Trong phạm vi pháp luật cho phép, người vận hành không chịu trác
 
 ## Thay đổi và liên hệ
 
-Người vận hành có thể thay đổi các điều khoản này. Thay đổi áp dụng cho các phiên tạo sau khi được công bố. Câu hỏi: [contact@onesend.click](mailto:contact@onesend.click).
+Người vận hành có thể thay đổi các điều khoản này. Thay đổi áp dụng cho các phiên tạo sau khi được công bố. Câu hỏi: [nvtuehcmus@gmail.com](mailto:nvtuehcmus@gmail.com).
 
 Các điều khoản này được điều chỉnh bởi pháp luật Việt Nam.

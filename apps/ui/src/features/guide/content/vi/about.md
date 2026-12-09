@@ -2,7 +2,7 @@
 title: Giới thiệu onesend – gửi file và text bằng mã 8 số
 description: onesend gửi file, ảnh, video và text giữa hai máy bất kỳ bằng mã 8 số, ngay trên trình duyệt. Mã hoá trước khi gửi, không cần tài khoản, không cần cài app.
 published: 2026-12-05
-updated: 2026-12-07
+updated: 2026-12-09
 ---
 
 # Giới thiệu onesend
@@ -47,7 +47,7 @@ Cần gửi nhiều hơn hoặc giữ lâu hơn thì có **gói Nâng cao**: m�
 
 onesend là phần mềm mã nguồn mở, do một cá nhân phát triển và vận hành. Phần lõi đã chạy và được kiểm thử, đã qua một lượt rà soát bảo mật nội bộ, nhưng chưa được kiểm định độc lập. Khi chưa có kiểm định đó, đừng dùng onesend cho dữ liệu thật sự nhạy cảm.
 
-Góp ý, báo lỗi hay câu hỏi: [contact@onesend.click](mailto:contact@onesend.click).
+Góp ý, báo lỗi hay câu hỏi: [nvtuehcmus@gmail.com](mailto:nvtuehcmus@gmail.com).
 
 ## Hướng dẫn theo nhu cầu
 

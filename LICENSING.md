@@ -19,7 +19,7 @@ A company, a sole proprietorship or any other organisation not listed above need
 - offer it, or a changed copy of it, as a service, paid or not;
 - ship any part of its code inside a product.
 
-To get one, write to [contact@onesend.click](mailto:contact@onesend.click) with "Commercial licence" in the subject, saying who you are and how you will use onesend.
+To get one, write to [nvtuehcmus@gmail.com](mailto:nvtuehcmus@gmail.com) with "Commercial licence" in the subject, saying who you are and how you will use onesend.
 
 ## The service at onesend.click
 
