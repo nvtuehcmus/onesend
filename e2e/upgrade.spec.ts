@@ -68,6 +68,9 @@ test.describe("the paid plan", () => {
   });
 
   test("puts a key on three devices at most; signing one out makes room", async ({ browser }) => {
+    // Four devices at once: on GitHub's Mac machines WebKit takes from 20 seconds
+    // to over two minutes, so this test gets three times the usual time.
+    test.slow();
     const [first, second, third, fourth] = await Promise.all(
       [0, 1, 2, 3].map(() => newDevice(browser)),
     );
