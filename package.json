@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "description": "End-to-end encrypted file sharing through short-lived sessions.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "repository": "github:nvtuehcmus/onesend",
   "type": "module",
   "packageManager": "npm@11.6.2",
   "engines": {

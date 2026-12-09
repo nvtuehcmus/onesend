@@ -146,6 +146,14 @@ What free sessions may upload is capped per UTC day, and this is what bounds the
 npx wrangler d1 execute onesend --remote --command "UPDATE settings SET value = '3298534883328' WHERE key = 'max_free_upload_bytes_per_day'"
 ```
 
+## How onesend.click is deployed
+
+onesend.click is deployed from GitHub. Only the maintainer can merge or push into `main`. Each push there runs CI, and once both of its jobs pass, `.github/workflows/deploy.yml` runs `scripts/deploy.mjs`, which deploys in the order above: the migrations, the pages shown in frames, the app, then the jobs Worker. It first reads which version of each Worker is live, stops at the first failure, and ends the run's summary with each Worker's previous version and the `wrangler rollback` command that puts it back.
+
+- The Cloudflare token (`CLOUDFLARE_API_TOKEN`) and the Google Analytics property (`VITE_GA_MEASUREMENT_ID`) are kept in the repository's `production` environment, which admits only `main`.
+- Nothing is deployed unless the repository variable `DEPLOY_ENABLED` is `true`, so a fork only runs the checks.
+- To see what a deploy would do without changing anything, run the workflow by hand with "Dry run" ticked, or `node scripts/deploy.mjs --dry-run` after `npm run build`: it lists the migrations that would run and bundles every Worker.
+
 ## The paid plan
 
 What it costs and what it gives are rows too:
@@ -267,7 +275,6 @@ The tag's own settings (the last three) are in a Tag Manager container that Goog
 - **Zstandard** is defined in the protocol and decoded where the browser supports it; senders use DEFLATE until every supported browser can decode Zstandard.
 - **The transfer engine runs on the page's thread.** It is written to move to a Web Worker unchanged.
 - **No independent security review**, and the policy documents are unreviewed drafts.
-- **No licence has been chosen.** Until one is added, the usual copyright rules apply.
 
 ## Repository map
 
@@ -284,10 +291,16 @@ apps/ui         the web app, the guides (src/features/guide/content), the polici
     shared/     what features share; on the server also what the ui takes from it, the
                 contract and the protocol
     config/     the bindings, the domains and the like
+.github/        CI on pull requests; on main, CI then the deploy to onesend.click
 docs/           protocol, threat model, architecture
 e2e/            browser tests
-scripts/        CI gate, local setup, the sponsor tool (npm run sponsor), visit totals (npm run stats)
+scripts/        CI gate, deploy, local setup, the sponsor tool (npm run sponsor), visit totals
+                (npm run stats)
 ```
+
+## Licence
+
+onesend's code is under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for personal and other noncommercial use, while a business needs a commercial licence. [LICENSING.md](LICENSING.md) says who needs which and how to get one; [CONTRIBUTING.md](CONTRIBUTING.md) sets the terms of a pull request.
 
 ## Credits
 
