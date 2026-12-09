@@ -3,9 +3,7 @@ import { expect, test } from "@playwright/test";
 
 import { makeFile, newDevice, sha256, tmpPath } from "./helpers";
 
-/** A device that has chosen P2P mode on the start page, under a name of its own. */
 async function deviceNamed(browser: Browser, baseURL: string | undefined, name: string) {
-  // Firefox gathers no network address at all for a page on "localhost": see lan.spec.ts.
   const device = await newDevice(browser, {
     baseURL: baseURL!.replace("//localhost:", "//127.0.0.1:"),
   });
@@ -26,7 +24,6 @@ test.describe("P2P mode", () => {
     const laptop = await deviceNamed(browser, baseURL, "Laptop");
     const phone = await deviceNamed(browser, baseURL, "Phone");
 
-    // The other person declines at first.
     await laptop.page.getByRole("button", { name: "Connect Phone" }).click({ timeout: 30_000 });
     const asked = phone.page.getByRole("dialog");
     await expect(asked).toContainText("Laptop wants to connect");
@@ -66,10 +63,8 @@ test.describe("P2P mode", () => {
 
     await laptop.page.getByTestId("note-text").fill("Hẹn 9 giờ");
     await expect(phone.page.getByTestId("note-text")).toHaveValue("Hẹn 9 giờ");
-    // The server heard nothing of all this.
     expect(toServer.filter((path) => path.startsWith("/api/"))).toEqual([]);
 
-    // One leaves: the other is told, keeps what it has, and can look again.
     await phone.page.getByRole("button", { name: "Disconnect" }).click();
     await expect(laptop.page.getByRole("alert")).toContainText("Phone has disconnected.");
     await expect(laptop.page.getByTestId("note-text")).toHaveValue("Hẹn 9 giờ");

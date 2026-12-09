@@ -1,0 +1,1 @@
+ALTER TABLE orders ADD COLUMN chat_ref TEXT;

@@ -1,0 +1,9 @@
+html {
+  background: #131b2c;
+}
+
+@media (pointer: coarse) {
+  html {
+    font-size: 107%;
+  }
+}

@@ -1,22 +1,22 @@
 #!/usr/bin/env node
-/**
- * The one command that says whether the repository is healthy. CI runs it,
- * and it is the same command to run before sending a change.
- *
- * Usage: npm run ci            static checks, tests, builds
- *        npm run ci -- --e2e   the above, then the browser tests
- */
 import { spawnSync } from "node:child_process";
+
+import { FRAMES } from "../apps/ui/src/bootstrap/frames.mjs";
 
 const steps = [
   ["format", "npx", ["prettier", "--check", "."]],
   ["structure", "node", ["scripts/check-structure.mjs"]],
   ["lint", "npx", ["eslint", "."]],
   ["typecheck", "npx", ["turbo", "typecheck"]],
-  // The files no workspace owns: the browser tests and the configuration at the root.
   ["types:root", "npx", ["tsc", "-p", "tsconfig.json"]],
   ["test", "npx", ["vitest", "run"]],
   ["build", "npx", ["turbo", "build"]],
+  ...Object.entries(FRAMES).map(([frame, plugin]) => [
+    frame,
+    "npx",
+    ["wrangler", "deploy", "--dry-run", "-c", `apps/ui/${plugin}/wrangler.jsonc`],
+  ]),
+  ["audit", "npm", ["audit", "--omit=dev"]],
 ];
 if (process.argv.includes("--e2e")) steps.push(["e2e", "npx", ["playwright", "test"]]);
 

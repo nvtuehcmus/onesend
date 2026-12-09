@@ -209,14 +209,14 @@ Safari deletes what a site stores after seven days without a visit, so a remembe
 - **`P2pObject`**, a SQLite-backed Durable Object class with one object per place, named `net:<network hash>` or `code:<code>`. It accepts hibernatable WebSockets, tags each with its peer id, and keeps nothing once its last socket closes. A code object refuses a second holder, so two devices that draw the same random code at once get different codes.
 - **Routes** in `p2p.controller.ts`: the three of 2.1. The API refuses a socket whose `Origin` is another site, as for the visit counter.
 - **Limits:** `RL_P2P` for opening sockets from one network, 32 sockets per place, 120 signals a minute per socket, 12 KiB per signal, and failed code entries counted in `entry_misses` (`ENTRY_BLOCKED` past the limits of `PROTOCOL.md` §5.5).
-- **A switch.** The setting `p2p_enabled` (migration in `shared/database/migrations`) turns the mode on. `GET /api/config` carries it as `p2p`; with it off the routes refuse with `P2P_DISABLED` and the start page does not offer the mode.
+- **A switch.** The setting `p2p_enabled` (migration in `modules/database/migrations`) turns the mode on. `GET /api/config` carries it as `p2p`; with it off the routes refuse with `P2P_DISABLED` and the start page does not offer the mode.
 - **Rolling back.** A new Durable Object class is a migration of the app Worker: once deployed, `wrangler rollback` cannot go to a version from before it. Turning `p2p_enabled` off is how the mode is taken back.
 
 ## 5. Client
 
-- **The engine** sits in `apps/web/src/transfer/p2p/`, with no DOM beyond WebRTC, like `lan/`, whose peer connections, address rules and frames it reuses: the places' sockets, probing, the greeting and handshake (3.1 to 3.4), and transfers (3.5).
-- **The page** is `apps/web/src/features/p2p/`, at `/p2p` and `/en/p2p`. It is a public page, rendered at build time like the start page; the start page's mode switch leads to it.
-- **Stored locally:** the device key, the display name and the remembered devices, in the app's IndexedDB (`lib/store.ts`).
+- **The engine** sits in `apps/ui/src/modules/transfer/core/p2p/`, with no DOM beyond WebRTC, like `lan/`, whose peer connections, address rules and frames it reuses: the places' sockets, probing, the greeting and handshake (3.1 to 3.4), and transfers (3.5).
+- **The page** is `apps/ui/src/features/p2p/`, at `/p2p` and `/en/p2p`. It is a public page, rendered at build time like the start page; the start page's mode switch leads to it.
+- **Stored locally:** the device key, the display name and the remembered devices, in the app's IndexedDB (`shared/lib/store.ts`).
 - **Receiving.** A batch that fits in memory is held there and saved with a tap on each file, or all at once; a larger one asks where to save when the person taps "Nhận" (a file picker where the browser has one, otherwise a streamed download through the service worker, as downloads do).
 - **Phones.** While a transfer runs, the page holds a Wake Lock so the screen stays on. A transfer stops if the page is hidden or the screen locks; the page says so.
 

@@ -1,20 +1,16 @@
-/**
- * The shared note through the Worker: stored and passed on unread, written by
- * any device that may write, kept small by snapshots, and gone with the session.
- */
-import { blobKeys } from "../../src/shared/provider/blob-store";
+import { runDurableObjectAlarm } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { blobKeys } from "../../src/modules/storage";
 import type {
   NoteEvent,
   NoteResponse,
   NoteWriteResponse,
   SessionEvent,
-} from "@onesend/shared/contract";
-import { NOTE_COVERS_HEADER, routes } from "@onesend/shared/contract";
-import { MAX_SEALED_NOTE_BYTES, toBase64Url } from "@onesend/shared/protocol";
-import { runDurableObjectAlarm } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
+} from "../../src/shared/contract";
+import { NOTE_COVERS_HEADER, routes } from "../../src/shared/contract";
+import { MAX_SEALED_NOTE_BYTES, toBase64Url } from "../../src/shared/protocol";
 import {
   call,
   createSession,
@@ -28,7 +24,6 @@ import {
 } from "../helpers";
 import { drainPurges } from "../purges";
 
-/** The smallest sealed note message: one padded block with version, nonce and tag. */
 const SMALLEST = 1 + 12 + 256 + 16;
 
 afterEach(() => {
@@ -37,7 +32,6 @@ afterEach(() => {
 
 let counter = 0;
 
-/** Stand-in for a sealed note message: the server never opens one, so only the size matters. */
 function sealed(size = SMALLEST): Uint8Array {
   counter += 1;
   return Uint8Array.from({ length: size }, (_, i) => (i * 31 + counter) & 0xff);
@@ -150,7 +144,6 @@ describe("the shared note", () => {
 
   it("asks for a snapshot once edits pile up; the snapshot replaces what it merges", async () => {
     const session = await createSession();
-    // One device may write 60 entries in ten seconds; two share the work.
     const member = await join(session);
     for (let index = 0; index < 64; index++) {
       let ticket = member;
@@ -165,15 +158,12 @@ describe("the shared note", () => {
     const stored = await snapshot(session.code, session.owner, 64, merged);
     expect(stored.status).toBe(201);
     expect(await dataOf<NoteWriteResponse>(stored)).toEqual({ seq: 65, compact: false });
-    // Devices hear that a snapshot was stored, without its bytes: they already have what it merges.
     expect(await stream.next(isNote)).toEqual({ type: "note", seq: 65, data: null });
     stream.close();
 
     const note = await read(session.code, member);
     expect(note).toEqual({ last: 65, entries: [{ seq: 65, data: toBase64Url(merged) }] });
 
-    // Replaced entries stay readable for two minutes; then the alarm hands
-    // them to the purge queue, whose consumer deletes them.
     const uid = await sessionUid(session.code);
     const prefix = `${blobKeys.session(uid)}_note/`;
     expect(await storedKeys(prefix)).toHaveLength(65);
@@ -214,7 +204,6 @@ describe("the shared note", () => {
     for (const covers of ["0", "-1", "two", ""]) {
       expect((await snapshot(session.code, session.owner, covers)).status, covers).toBe(400);
     }
-    // A snapshot that merges more than the last one replaces it.
     expect((await snapshot(session.code, session.owner, 5)).status).toBe(201);
     const note = await read(session.code, session.owner);
     expect(note.entries.map((entry) => entry.seq)).toEqual([6]);
@@ -227,7 +216,6 @@ describe("the shared note", () => {
     }
     const refused = await write(session.code, session.owner, sealed());
     expect(refused.status).toBe(429);
-    // Another device has its own budget.
     const member = await join(session);
     expect((await write(session.code, member, sealed())).status).toBe(201);
   });

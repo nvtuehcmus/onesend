@@ -1,18 +1,11 @@
-import { ApiErrorCode } from "@onesend/shared/contract";
 import type { Context } from "hono";
 
-import type { AppEnv } from "../../env";
+import type { AppEnv } from "../../config/env";
+import { ApiErrorCode } from "../contract";
 import { errorMessage, log } from "../log";
 import { failureBody } from "../response";
 import { apiError, LogError } from ".";
 
-/**
- * Turns whatever a route throws into the failure envelope, as StepX's
- * `appErrorHandler` does. A `LogError` answers with its code, status and
- * message. Anything else is the server's own fault: it is logged and answers
- * 500 `INTERNAL_ERROR`. The log names the route's pattern, never its path,
- * which would carry a session's code.
- */
 export function appErrorHandler(error: Error, c: Context<AppEnv>): Response {
   const requestId = c.get("requestId");
   let known: LogError | null = null;

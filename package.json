@@ -9,8 +9,7 @@
     "node": ">=24.7"
   },
   "workspaces": [
-    "apps/*",
-    "packages/*"
+    "apps/*"
   ],
   "scripts": {
     "setup": "node scripts/setup-dev.mjs",

@@ -11,7 +11,6 @@ export function sha256(file: string): string {
   return createHash("sha256").update(readFileSync(file)).digest("hex");
 }
 
-/** Writes a test file and returns its path. `kind` decides whether it compresses. */
 export function makeFile(name: string, bytes: number, kind: "text" | "random"): string {
   mkdirSync(TMP, { recursive: true });
   const target = path.join(TMP, name);
@@ -32,10 +31,6 @@ export function tmpPath(name: string): string {
   return path.join(TMP, name);
 }
 
-/**
- * Records what a page asks of any other origin and every request its Content
- * Security Policy blocked. Call before the page loads anything.
- */
 export async function watchRequests(page: Page) {
   const outside: string[] = [];
   page.on("request", (request) => {
@@ -56,11 +51,6 @@ export async function watchRequests(page: Page) {
   };
 }
 
-/**
- * A fresh browser profile, as another device would be. The direct file picker
- * is removed so downloads go through the service worker and surface as real
- * browser downloads, which a test can capture.
- */
 export async function newDevice(
   browser: Browser,
   options: { baseURL?: string; acceptDownloads?: boolean; hasTouch?: boolean } = {},
@@ -73,15 +63,6 @@ export async function newDevice(
   return { context, page };
 }
 
-/**
- * Creates a session the way a person does, on the start page: chooses files,
- * types text, or both, and presses Send. Waits until the files are uploaded,
- * and returns the code and the share link from the invite dialog. With
- * `membersEdit` the sender lets the others add files and edit the text;
- * without it they only download and read, as the page has it by default. That,
- * a `password` and `endToEnd` are chosen under the options; without the last
- * two, the session is quick, the page's default.
- */
 export async function createSession(
   page: Page,
   options: {
@@ -112,7 +93,6 @@ export async function createSession(
     );
   }
   const code = new URL(page.url()).pathname.split("/").pop()!;
-  // The link and the QR code wait in the invite dialog.
   await page.getByRole("button", { name: "Invite a device" }).click();
   const link = (await page.getByTestId("share-link").textContent())!.trim();
   await page.getByRole("button", { name: "Close" }).click();
@@ -120,13 +100,11 @@ export async function createSession(
   return { code, link };
 }
 
-/** Types text to send, on the start page. */
 export async function typeText(page: Page, text: string): Promise<void> {
   await page.getByRole("tab", { name: "Text", exact: true }).click();
   await page.locator('textarea[name="send-text"]').fill(text);
 }
 
-/** Types a session's code on the start page, as whoever receives does. */
 export async function typeCode(page: Page, code: string): Promise<void> {
   await page.goto("/en");
   await page.getByRole("tab", { name: "Receive", exact: true }).click();
@@ -134,7 +112,6 @@ export async function typeCode(page: Page, code: string): Promise<void> {
   await page.getByRole("button", { name: "Receive", exact: true }).click();
 }
 
-/** Uploads files through the page and waits until each transfer reports done. */
 export async function upload(page: Page, files: string[]): Promise<void> {
   await page.getByTestId("file-input").setInputFiles(files);
   await expect(page.locator('[data-testid="transfer"][data-state="done"]')).toHaveCount(
@@ -143,7 +120,6 @@ export async function upload(page: Page, files: string[]): Promise<void> {
   );
 }
 
-/** Clicks Download on a file row, accepting the recipient notice if it shows, and saves the file. */
 export async function download(page: Page, fileName: string, saveAs: string): Promise<string> {
   const row = page.getByTestId("file-row").filter({ hasText: fileName });
   await expect(row).toBeVisible({ timeout: 30_000 });

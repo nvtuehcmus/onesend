@@ -12,7 +12,6 @@ test.describe("the field a code is typed into", () => {
       await field.pressSequentially("12345678");
       await expect(field).toHaveValue("1234 5678");
 
-      // Nothing of it is out of sight, and it has not moved off its slots to make room for the caret.
       const { hidden, moved } = await field.evaluate((input) => ({
         hidden: input.scrollWidth - input.clientWidth,
         moved: input.scrollLeft,

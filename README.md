@@ -33,17 +33,17 @@ Needs Node.js 24.7 or newer. No Cloudflare account is needed for local work: bot
 ```bash
 npm install
 npm run setup              # writes apps/server/.dev.vars with local secrets
-npm run build -w @onesend/web
+npm run build -w @onesend/ui
 npm run dev -w @onesend/server
 ```
 
-Then open http://localhost:8787. To work on the interface with hot reload, also run `npm run dev -w @onesend/web` and open http://localhost:5173 (it proxies `/api` to the Worker).
+Then open http://localhost:8787. To work on the interface with hot reload, also run `npm run dev -w @onesend/ui` and open http://localhost:5173 (it proxies `/api` to the Worker).
 
-PDFs are shown by a page of another origin (`apps/view`). To have it locally too, build the app for it and start it beside the app:
+PDFs are shown by a page of another origin (`apps/ui/src/modules/pdf-viewer/plugins/pdfjs`). To have it locally too, build the app for it and start it beside the app:
 
 ```bash
-VITE_VIEW_ORIGIN=http://localhost:8786 npm run build -w @onesend/web
-npm run dev -w @onesend/view
+VITE_VIEW_ORIGIN=http://localhost:8786 npm run build -w @onesend/ui
+npm run dev:pdf-viewer -w @onesend/ui
 ```
 
 To try sending on the same network with Firefox, open http://127.0.0.1:8787 instead: Firefox gathers no network address for a page on `localhost`, so it cannot connect from there. To use a phone, open the computer's own address on the network (for example `http://192.168.1.20:8787`); the dev server must listen on it (`npm run dev -w @onesend/server -- --ip 0.0.0.0`).
@@ -59,12 +59,12 @@ Run it from `apps/server`.
 ## Check it
 
 ```bash
-npm run ci                 # format, structure gate, lint, types, tests, builds
+npm run ci                 # format, structure gate, lint, types, tests, builds, dependency audit
 npm run ci -- --e2e        # the above, then browser tests
 ```
 
 - Unit and API tests run with Vitest. The API tests run inside the Workers runtime against local bindings.
-- Browser tests use Playwright against the real Workers, the app and the jobs on port 8788 and the PDF viewer on 8789. They build the app for themselves (`e2e/.tmp/build`) and start from empty storage (`e2e/.tmp/state`), so a development server can stay up, its data is not touched, and `apps/web/dist` stays what it was. Install the browsers once with `npx playwright install`.
+- Browser tests use Playwright against the real Workers, the app and the jobs on port 8788 and the PDF viewer on 8789. They build the app for themselves (`e2e/.tmp/build`) and start from empty storage (`e2e/.tmp/state`), so a development server can stay up, its data is not touched, and `apps/ui/dist` stays what it was. Install the browsers once with `npx playwright install`.
 
 ## Deploy to your own Cloudflare account
 
@@ -77,7 +77,7 @@ npm run ci -- --e2e        # the above, then browser tests
    npx wrangler queues create onesend-purge-dlq --message-retention-period-secs 1209600
    ```
 
-   The two queues carry every deletion of stored blobs: the session objects send what an ended session or a deleted file stored, the sweeps what they find, and the jobs Worker deletes it. A failed one is retried three times a minute apart, then every three hours from the dead-letter queue (see ARCHITECTURE, "Deletion, three layers"). They keep a message 14 days, the most Workers Paid allows, so the dead letters' 100 retries (about 12.5 days) run out before the message would expire. On the free plan a message lives 24 hours at most: lower `RESEND_AFTER_MS` in `apps/server/src/service/purge.service.ts` to match, so a lost one is sent again sooner.
+   The two queues carry every deletion of stored blobs: the session objects send what an ended session or a deleted file stored, the sweeps what they find, and the jobs Worker deletes it. A failed one is retried three times a minute apart, then every three hours from the dead-letter queue (see ARCHITECTURE, "Deletion, three layers"). They keep a message 14 days, the most Workers Paid allows, so the dead letters' 100 retries (about 12.5 days) run out before the message would expire. On the free plan a message lives 24 hours at most: lower `RESEND_AFTER_MS` in `apps/server/src/features/retention/purge.service.ts` to match, so a lost one is sent again sooner.
 
    Put the database id that the second command prints into `apps/server/wrangler.jsonc` and `apps/server/wrangler.jobs.jsonc`, and your own domain in the first one's `routes` (this repository's file names onesend.click). The Worker is served on that domain only: its workers.dev address and preview addresses are turned off, so no second origin serves the app. Local runs keep their own database and act as `localhost` (`--infer-origin-from-routes=false` in the dev scripts).
 
@@ -100,7 +100,7 @@ npm run ci -- --e2e        # the above, then browser tests
 
    ```bash
    npx wrangler d1 migrations apply onesend --remote
-   npm run build -w @onesend/web
+   npm run build -w @onesend/ui
    npx wrangler deploy
    npx wrangler deploy -c wrangler.jobs.jsonc
    ```
@@ -117,28 +117,28 @@ npm run ci -- --e2e        # the above, then browser tests
 
    `npx wrangler queues info onesend-purge` and `… onesend-purge-dlq` should then each name `onesend-jobs` as consumer.
 
-5. Optional: the PDF viewer, without which PDFs are downloaded instead of shown. Its page is a Worker of its own (`apps/view`), served on another origin so that the library that draws PDFs can reach nothing the app holds (see the threat model, "Files shown in the page"):
+5. Optional: the PDF viewer, without which PDFs are downloaded instead of shown. Its page is a Worker of its own (`apps/ui/src/modules/pdf-viewer/plugins/pdfjs`), served on another origin so that the library that draws PDFs can reach nothing the app holds (see the threat model, "Files shown in the page"):
 
-   - In `apps/view/wrangler.jsonc`, set your viewer's domain in `routes` and the app's origin in `APP_ORIGIN`.
-   - Build the app for it, as in `VITE_VIEW_ORIGIN=https://view.example.org npm run build -w @onesend/web`; the build writes the viewer's page into `apps/web/dist-view` too. Built without naming a viewer, the app has one on onesend.click only, view.onesend.click.
-   - Deploy it from `apps/view` with `npx wrangler deploy`, then the app.
+   - In that folder's `wrangler.jsonc`, set your viewer's domain in `routes` and the app's origin in `APP_ORIGIN`.
+   - Build the app for it, as in `VITE_VIEW_ORIGIN=https://view.example.org npm run build -w @onesend/ui`; the build writes the viewer's page into `apps/ui/dist-frames/pdf-viewer` too. Built without naming a viewer, the app has one on onesend.click only, view.onesend.click.
+   - Deploy it from `apps/ui` with `npx wrangler deploy -c src/modules/pdf-viewer/plugins/pdfjs/wrangler.jsonc`, then the app.
 
-6. Optional, recommended for a public instance: the bot check. Its page is a Worker of its own (`apps/check`), served on another origin so that the widget's script can reach nothing the app stores (see the threat model, "Bot check"):
+6. Optional, recommended for a public instance: the bot check. Its page is a Worker of its own (`apps/ui/src/modules/bot-check/plugins/cloudflare`), served on another origin so that the widget's script can reach nothing the app stores (see the threat model, "Bot check"):
 
    - Create a Turnstile widget for the check page's host (check.onesend.click here).
-   - In `apps/check/wrangler.jsonc`, set your check domain in `routes`, the app's origin in `APP_ORIGIN`, and the widget's site key in `TURNSTILE_SITE_KEY`; deploy it from `apps/check` with `npx wrangler deploy` (after `npm run build -w @onesend/web`, which builds the page into `apps/web/dist-check`).
+   - In that folder's `wrangler.jsonc`, set your check domain in `routes`, the app's origin in `APP_ORIGIN`, and the widget's site key in `TURNSTILE_SITE_KEY`; deploy it from `apps/ui` with `npx wrangler deploy -c src/modules/bot-check/plugins/cloudflare/wrangler.jsonc` (after `npm run build -w @onesend/ui`, which builds the page into `apps/ui/dist-frames/bot-check`).
    - In `apps/server/wrangler.jsonc`, set `BOT_CHECK` to `turnstile`, the same `TURNSTILE_SITE_KEY`, and `BOT_CHECK_PAGE` to the check page's address; set the `TURNSTILE_SECRET_KEY` secret; deploy the API Worker.
-   - In `apps/web/src/headers.ts` (`CHECK_ORIGIN`), from which the build writes the `_headers` file, the app's policy names the check page's origin in `frame-src`: put yours there.
+   - In `apps/ui/src/config/origins.ts`, put the check page's origin in `CHECK_ORIGIN`: the build writes it into the app's policy (`frame-src`, in the `_headers` file).
 
-7. Optional: the chat that the puppy in the corner opens. Its page is a Worker of its own (`apps/chat`), served on another origin for the same reason as the bot check's (see the threat model, "Chat"):
+7. Optional: the chat that the puppy in the corner opens. Its page is a Worker of its own (`apps/ui/src/modules/chat/plugins/stepx`), served on another origin for the same reason as the bot check's (see the threat model, "Chat"):
 
-   - In `apps/chat/wrangler.jsonc`, set your chat domain in `routes`, the app's origin in `APP_ORIGIN`, and your assistant on StepX in `STEPX_AGENT` and `STEPX_CHANNEL`; deploy it from `apps/chat` with `npx wrangler deploy` (after `npm run build -w @onesend/web`, which builds the page into `apps/web/dist-chat`).
+   - In that folder's `wrangler.jsonc`, set your chat domain in `routes`, the app's origin in `APP_ORIGIN`, and your assistant on StepX in `STEPX_AGENT` and `STEPX_CHANNEL`; deploy it from `apps/ui` with `npx wrangler deploy -c src/modules/chat/plugins/stepx/wrangler.jsonc` (after `npm run build -w @onesend/ui`, which builds the page into `apps/ui/dist-frames/chat`).
    - On StepX, add the chat domain to the domains the assistant allows.
    - Build the app with `VITE_CHAT_ORIGIN` naming the chat page's origin. Without it the app shows the chat of onesend.click, which answers nobody else's app; set empty, there is no puppy and no chat.
 
-The build writes the site's address into the public pages (canonical links, the sitemap, robots.txt and link previews): onesend.click, unless `SITE_ORIGIN` names yours, as in `SITE_ORIGIN=https://send.example.org npm run build -w @onesend/web`. It measures them with Google Analytics only if `VITE_GA_MEASUREMENT_ID` names a property (see "Google Analytics"); otherwise it loads nothing from Google.
+The build writes the site's address into the public pages (canonical links, the sitemap, robots.txt and link previews): onesend.click, unless `SITE_ORIGIN` names yours, as in `SITE_ORIGIN=https://send.example.org npm run build -w @onesend/ui`. It measures them with Google Analytics only if `VITE_GA_MEASUREMENT_ID` names a property (see "Google Analytics"); otherwise it loads nothing from Google.
 
-Limits are rows in the `plans` and `settings` tables of the database: a plan's space (`max_session_bytes`) and lifetime (`ttl_seconds`), and settings such as lockout steps and retention. Change the rows, not the code. The plans table's older columns `max_file_bytes`, `max_files`, `max_devices` and `max_downloads` are no longer read. Two safety ceilings that no real session reaches (10,000 files and 1,000 devices in one session) are constants in `apps/server/src/service/session.policy.ts`. If you raise `max_session_days`, lengthen the bucket's lifecycle rule first.
+Limits are rows in the `plans` and `settings` tables of the database: a plan's space (`max_session_bytes`) and lifetime (`ttl_seconds`), and settings such as lockout steps and retention. Change the rows, not the code. The plans table's older columns `max_file_bytes`, `max_files`, `max_devices` and `max_downloads` are no longer read. Two safety ceilings that no real session reaches (10,000 files and 1,000 devices in one session) are constants in `apps/server/src/features/session/session.rules.ts`. If you raise `max_session_days`, lengthen the bucket's lifecycle rule first.
 
 What free sessions may upload is capped per UTC day, and this is what bounds their cost: `max_free_upload_bytes_per_day` for all of them together (1 TiB by default) and `max_free_upload_bytes_per_network_per_day` for one network (20 GiB). A change applies at once, without a deploy:
 
@@ -166,7 +166,7 @@ With `sepay`, the buyer pays by bank transfer. The checkout shows a VietQR code,
 2. In `wrangler.jsonc`, set `PAYMENT` to `sepay`, `SEPAY_BANK_BIN` (the bank's six-digit BIN, 970422 for MB) and `SEPAY_BANK_NAME`.
 3. Set three secrets with `npx wrangler secret put`: `SEPAY_ACCOUNT_NUMBER`, `SEPAY_ACCOUNT_NAME` (the holder's name as the bank shows it) and `SEPAY_WEBHOOK_SECRET` (the webhook's secret key). The account is a secret only so that it is not published with the code; every buyer is shown it. Then deploy.
 
-Another provider plugs in as a file of its own in `apps/server/src/shared/provider/payment/`.
+Another provider plugs in as a folder of its own in `apps/server/src/modules/payment/plugins/`, named in `apps/server/src/bootstrap/plugins.ts`.
 
 **In the chat.** On an instance with the chat (step 7 above), a visitor can buy the plan, or give the gift below, without leaving it. The assistant on StepX answers one who wants to pay with a pay link, and under that message the chat shows the page it leads to: the app's own, with the dials and the VietQR code. When the money has come, the app tells the conversation, and the assistant says so there. To set it up:
 
@@ -211,7 +211,7 @@ npm run sponsor -- donate "NUOI CUN NAU"  # the transfer content of a gift; "non
 - A transfer that pays no order and whose content holds it, whatever the bank did to its case, spaces and accents, is logged as `payment.donation` with SePay's number for the transaction and the amount. Nothing else is stored or done; the money stays in the account.
 - The terms say a gift buys nothing and that one sent by mistake is paid back on request, and the privacy policy says what a gift shows to whom. Keep them in step if gifts change.
 
-The documents in [`policies/`](policies) and the contact in [`SECURITY.md`](SECURITY.md) name the operator of onesend.click. Anyone who offers another instance to the public must put their own name, contact and jurisdiction there, and have the policies reviewed by a lawyer.
+The policies ([English](apps/ui/src/shared/locale/en/policies), [Vietnamese](apps/ui/src/shared/locale/vi/policies)) and the contact in [`SECURITY.md`](SECURITY.md) name the operator of onesend.click. Anyone who offers another instance to the public must put their own name, contact and jurisdiction there, and have the policies reviewed by a lawyer.
 
 ## Visit counter
 
@@ -226,35 +226,38 @@ npm run stats -- --days 90
 
 The start page, five guides and the three policies are rendered to HTML at build time, in Vietnamese at the bare address and in English under `/en`, with their titles, descriptions, link previews and structured data, plus a sitemap and robots.txt (see `docs/ARCHITECTURE.md`, "Public pages and search engines").
 
-- A guide is a Markdown file in `apps/web/src/features/guide/content/<language>/`, starting with its fields: `title` (at most 60 characters), `description` (110 to 160), `label`, `published` and `updated` (YYYY-MM-DD). Change `updated` when the substance changes; the sitemap passes it on.
-- A guide's address is in `GUIDE_SLUGS` (`apps/web/src/lib/router.ts`). Never change one that is published: search engines know it.
+- A guide is a Markdown file in `apps/ui/src/features/guide/content/<language>/`, starting with its fields: `title` (at most 60 characters), `description` (110 to 160), `published` and `updated` (YYYY-MM-DD). Its short name, for the links to it, is `guide.label.*` in `apps/ui/src/shared/lib/i18n.ts`. Change `updated` when the substance changes; the sitemap passes it on.
+- A guide's address is in `GUIDE_SLUGS` (`apps/ui/src/shared/lib/router.ts`). Never change one that is published: search engines know it.
 - The guides state the limits (2 GB per session for 3 hours, 20 GB per network a day, Plus from 100 GB to 2 TB for 1 to 30 days). Change the guides when you change the limits.
-- After changing a guide's heading, draw its link preview again: `node apps/web/scripts/share-images.mjs`.
+- After changing a guide's heading, draw its link preview again: `node apps/ui/scripts/share-images.mjs`.
 - `npm test` checks each guide's fields, lengths, links and questions.
 
 To have an instance found, verify its domain in Google Search Console (a Domain property, verified by a DNS TXT record), submit `https://<your domain>/sitemap.xml` there, and import the site into Bing Webmaster Tools from Search Console.
 
 ## Google Analytics
 
-The public pages (the start page, the guides and the policies) can be measured with Google Analytics 4. Nothing of it is built unless a property is named, in a file git ignores:
+The public pages (the start page, P2P mode, the guides and the policies) can be measured with Google Analytics 4, as onesend.click's are. Nothing of it is built unless a property is named, in a file git ignores:
 
 ```bash
-echo "VITE_GA_MEASUREMENT_ID=G-XXXXXXXXXX" >> apps/web/.env.production.local
+echo "VITE_GA_MEASUREMENT_ID=G-XXXXXXXXXX" >> apps/ui/.env.production.local
 ```
 
-onesend.click does not use it yet, and its privacy policy says it loads no analytics. Before an instance turns it on, its privacy policy must say what Google receives, which cookies it sets, where visitors are asked first and how to turn it off. Then build and deploy as above. The build adds Google's addresses to the public pages' Content-Security-Policy and gives `/s/*` a second policy without them; the browser tests build without a property. A session's page never loads the tag, the app silences it before moving into a session, and visitors from the EEA, the UK and Switzerland are asked first (see `docs/ARCHITECTURE.md`, "Google Analytics"; the threat model says what it costs).
+**Every checkout you deploy from needs that file: a deploy without it turns the measuring off.** Before an instance turns it on, its privacy policy must say what Google receives, which cookies it sets, where visitors are asked first and how to turn it off. Then build and deploy as above. The build adds Google's addresses to the public pages' Content-Security-Policy and gives `/s/*` a second policy without them; the browser tests build without a property. A session's page never loads the tag, the app silences it before moving into a session, and visitors from the EEA, the UK and Switzerland are asked first (see `docs/ARCHITECTURE.md`, "Google Analytics"; the threat model says what it costs).
 
 In the property's settings, keep what the privacy policy says true:
 
 - Data retention: 14 months.
 - Google signals: off; data sharing with other Google products: off.
 - The data processing terms accepted (Admin → Account settings).
-- Enhanced measurement: keep "Page changes based on browser history events" on, since the app moves between pages without reloading.
+- Enhanced measurement: page views, with "Page changes based on browser history events" on, since the app moves between pages without reloading, and scrolls. The rest off: outbound clicks would track who follows a sponsor's link.
+- User-provided data: off, both in the property and in its tag, where Google turns it on by itself. It looks for email addresses, phone numbers and names in the page.
+- Cookies: 13 months, counted from the first visit.
+
+The tag's own settings (the last three) are in a Tag Manager container that Google makes with the property (Admin → Data streams → Configure tag settings), and a change there counts once it is published. The app loads `gtag/js` with the property's ID; the container's `gtm.js` snippet is not used.
 
 ## What is not done
 
 - **First deployment, at onesend.click.** Measured once, on 03/12/2026, from one Mac whose line moves about 20 MB/s up and 24 MB/s down, with a 2 GB file that does not compress: uploaded in 103 s and downloaded through the server in 84 s, each the full speed of the line, and taken by a second browser on the same network in 172 s (below). Every copy matched byte for byte. While it uploads 2 GB, the page uses 0.5–0.7 GB of memory. A lost connection is waited out for two minutes before a transfer gives up.
-- **Google Analytics is off at onesend.click.** The code is in place and tested with a made-up property; turning it on needs a real property, the privacy policy's section about it, and a look at the property's Realtime report to see that page changes inside the app are counted.
 - **A signed-out plan device's sessions keep their space** until they end: signing a device out stops new sessions only. It matters once keys are sold.
 - **Protocol version 2** is planned: a password's salt bound to the session code and a higher minimum cost on joining devices (see the threat model), and frozen test vectors for local-network signals.
 - **Browsers.** End-to-end tests pass in Chromium, Firefox and WebKit (the engine of Safari) as driven by Playwright on a desktop. Real Safari, phones (looking at videos and PDFs there included), and downloads of many gigabytes on iOS are untested.
@@ -269,16 +272,18 @@ In the property's settings, keep what the privacy policy says true:
 ## Repository map
 
 ```
-apps/server     the app Worker and the jobs Worker: controller/, job/, service/, repository/
-                and shared/ (database, error, log, response, providers), the session object,
-                the scheduled sweeps and the purge queue's consumer
-apps/web        the web app, with its transfer engine (src/transfer) and the guides
-                (src/features/guide/content)
-apps/check      the bot-check page's own Worker
-apps/view       the PDF viewer's own Worker
-apps/chat       the chat page's own Worker
-packages/shared what the web app and the server both use: the contract and the protocol
-policies/       acceptable use, terms, privacy (English; Vietnamese in policies/vi)
+apps/server     the app Worker and the jobs Worker
+apps/ui         the web app, the guides (src/features/guide/content), the policies
+                (src/shared/locale), and the pages the app shows in a frame: the chat, the bot
+                check and the PDF viewer, each with its own Worker
+  src/          the same five folders in both packages:
+    bootstrap/  puts the rest together; plugins.ts names the vendor behind each module
+    features/   what it does, a folder per feature
+    modules/    what it is built on (storage, queue, database, payment, chat, …); in one:
+                core/, our rules; ports/, the contract; plugins/, a folder per vendor
+    shared/     what features share; on the server also what the ui takes from it, the
+                contract and the protocol
+    config/     the bindings, the domains and the like
 docs/           protocol, threat model, architecture
 e2e/            browser tests
 scripts/        CI gate, local setup, the sponsor tool (npm run sponsor), visit totals (npm run stats)

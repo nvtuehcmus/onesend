@@ -1,18 +1,18 @@
-/**
- * What the owner may change while the session runs: whether the others may
- * edit, and how the session is entered.
- */
-import type { SessionRecord } from "../../src/repository/session.store";
-import type { SessionObject } from "../../src/service/session.object";
-import { blobKeys } from "../../src/shared/provider/blob-store";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+
+import type { SessionRecord } from "../../src/features/session/session.store";
+import type { SessionObject } from "../../src/features/session/session.object";
+import { blobKeys } from "../../src/modules/storage";
 import type {
   AccessInfoResponse,
   JoinResponse,
   NoticeEvent,
   SessionEvent,
   SlotResponse,
-} from "@onesend/shared/contract";
-import { routes, slotToWire } from "@onesend/shared/contract";
+} from "../../src/shared/contract";
+import { routes, slotToWire } from "../../src/shared/contract";
 import {
   createLinkSlot,
   createOpenSlot,
@@ -24,11 +24,7 @@ import {
   randomBytes,
   toBase64Url,
   unwrapSessionKey,
-} from "@onesend/shared/protocol";
-import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
-
+} from "../../src/shared/protocol";
 import type { TestSession } from "../helpers";
 import {
   call,
@@ -63,12 +59,10 @@ function letMembersEdit(code: string, ticket: string, membersEdit: boolean): Pro
   return call("PATCH", routes.session(code), { ticket, json: { membersEdit } });
 }
 
-/** Sends `slot` in the place of the session's own. */
 function replaceSlot(code: string, ticket: string, slot: unknown): Promise<Response> {
   return call("PUT", routes.slot(code), { ticket, json: { slot } });
 }
 
-/** Sets a password as the owner's page does. Returns the session as it is entered from then on. */
 async function setPassword(session: TestSession, password: string): Promise<TestSession> {
   const slot = await createPasswordSlot(password, session.sessionKeyBytes, fakeArgon2id);
   const response = await replaceSlot(session.code, session.owner, slotToWire(slot));
@@ -77,7 +71,6 @@ async function setPassword(session: TestSession, password: string): Promise<Test
   return { ...session, accessToken: toBase64Url(accessToken) };
 }
 
-/** Takes the password away again. Returns the session as it is entered from then on. */
 async function removePassword(session: TestSession): Promise<TestSession> {
   const slot = await createOpenSlot(session.sessionKeyBytes);
   const response = await replaceSlot(session.code, session.owner, slotToWire(slot));
@@ -85,7 +78,6 @@ async function removePassword(session: TestSession): Promise<TestSession> {
   return { ...session, accessToken: null };
 }
 
-/** Enters as a device that already holds a ticket, with the access token a visitor would derive. */
 function enterWith(session: TestSession, heldTicket: string): Promise<Response> {
   let json = {};
   if (session.accessToken !== null) json = { accessToken: session.accessToken };
@@ -170,7 +162,6 @@ describe("setting a password, while the session runs", () => {
     const open = await createSession({ open: true });
     const uid = await sessionUid(open.code);
 
-    // The owner's page unwraps the session key from the slot it is about to replace.
     const before = await dataOf<SlotResponse>(
       await call("GET", routes.slot(open.code), { ticket: open.owner }),
     );
@@ -209,7 +200,6 @@ describe("setting a password, while the session runs", () => {
       open.sessionKeyBytes,
     );
 
-    // Nothing is left of the way in that the server could use: not the secret, not the slot.
     expect(await storedRecord(session.code)).not.toHaveProperty("openSecret");
     expect(await env.BLOBS.head(blobKeys.slot(uid))).toBeNull();
     expect(await storedKeys(blobKeys.slot(uid))).toHaveLength(1);
@@ -224,7 +214,6 @@ describe("setting a password, while the session runs", () => {
     const memberStream = await openStream(open.code, member);
 
     const session = await setPassword(open, "correct horse battery");
-    // Told first, so that its page asks for the password; then the stream ends.
     await memberStream.next(isChanged);
     expect(await memberStream.closedBy()).toBe(1008);
     await ownerStream.next(isChanged);
@@ -240,7 +229,6 @@ describe("setting a password, while the session runs", () => {
     for (const response of refused) await expectRefused(response, 401, "ENTER_AGAIN");
     await expect(openStream(session.code, member)).rejects.toThrow("401");
 
-    // The grant it still holds stores nothing more.
     await expectRefused(
       await putChunk(session.code, file, 1, file.chunks[1]!),
       409,
@@ -273,7 +261,6 @@ describe("setting a password, while the session runs", () => {
     await putChunk(open.code, file, 0, file.chunks[0]!);
     const session = await setPassword(open, "correct horse battery");
 
-    // The ticket alone is not enough, nor with a wrong password.
     await expectRefused(
       await enterWith({ ...session, accessToken: null }, member),
       401,
@@ -294,7 +281,6 @@ describe("setting a password, while the session runs", () => {
     expect(response.status).toBe(200);
     expect((await dataOf<JoinResponse>(response)).ticket).toBe(member);
     const state = await view(session.code, member);
-    // The same device: no more devices than before, and its file is still its own.
     expect(state.usage.devices).toBe(2);
     expect(state.files[0]).toMatchObject({ id: file.fileId, mine: true, committed: 1 });
     expect((await putChunk(session.code, file, 1, file.chunks[1]!)).status).toBe(200);
@@ -312,7 +298,6 @@ describe("setting a password, while the session runs", () => {
   it("gives any other ticket a device of its own", async () => {
     const session = await createSession({ password: "correct horse battery" });
     const elsewhere = await createSession({ open: true });
-    // A ticket of another session, one that was never issued, and the owner's, which stays the owner's.
     for (const held of [elsewhere.owner, "t1.aaaa.bbbb", session.owner]) {
       const { ticket } = await dataOf<JoinResponse>(await enterWith(session, held));
       expect(ticket).not.toBe(held);
@@ -326,7 +311,6 @@ describe("setting a password, while the session runs", () => {
     const slot = await dataOf<SlotResponse>(
       await call("GET", routes.slot(first.code), { ticket: first.owner }),
     );
-    // What unwraps the key with the current password, and not what proves it.
     expect(Object.keys(slot).sort()).toEqual(["kdf", "kind", "wrappedKey"]);
 
     const member = await join(first);
@@ -334,8 +318,6 @@ describe("setting a password, while the session runs", () => {
     await expectRefused(await enterWith(first, member), 401, "ACCESS_DENIED");
     expect((await enterWith(second, member)).status).toBe(200);
 
-    // Again: each change puts the others out, and leaves one slot behind. The
-    // object reads it from the store once it has slept.
     const third = await setPassword(second, "the third one");
     await evictDurableObject(env.SESSIONS.getByName(first.code));
     await expectRefused(await enterWith(second, member), 401, "ACCESS_DENIED");
@@ -417,7 +399,6 @@ describe("setting a password, while the session runs", () => {
       "TICKET_INVALID",
     );
 
-    // Never a link: the session was open, so nothing can make it end to end again.
     const link = slotToWire((await createLinkSlot(session.sessionKeyBytes)).slot);
     await expectRefused(await replaceSlot(code, owner, link), 422, "VALIDATION_FAILED");
     const weak = { ...password, kdf: { ...password.kdf, memoryKiB: 8 } };
@@ -430,7 +411,6 @@ describe("setting a password, while the session runs", () => {
       "BAD_REQUEST",
     );
 
-    // None of it changed a thing.
     expect((await view(code, member)).kind).toBe("open");
     await join(session);
   });
@@ -496,7 +476,6 @@ describe("removing the password, while the session runs", () => {
   });
 });
 
-/** The parts of a session object that other requests may run in the middle of. */
 interface Interruptible {
   blobs: { putBytes: (key: string, bytes: Uint8Array) => Promise<void> };
   matchesSlot: (slot: unknown, accessToken: string) => Promise<boolean>;
@@ -525,11 +504,9 @@ describe("what was under way when the owner changed something", () => {
     expect(outcome).toEqual({ ok: false, error: "ACCESS_DENIED" });
     const state = await view(session.code, session.owner);
     expect(state.usage.devices).toBe(1);
-    // It was the right one a moment ago, so it is no wrong attempt.
     expect(state.attempts?.failed).toBe(0);
   });
 
-  /** Runs `work` on the session's object, with `meanwhile` in the middle of what it stores next. */
   function interrupted<T>(
     code: string,
     meanwhile: (instance: SessionObject) => Promise<unknown>,
@@ -608,7 +585,6 @@ describe("what was under way when the owner changed something", () => {
         (instance) => instance.replaceSlot(session.owner, wire),
       ),
     ).toEqual({ ok: false, error: "TICKET_INVALID" });
-    // Only the slot the session began with is left, for its deletion to take.
     expect(await storedKeys(blobKeys.slot(uid))).toEqual([blobKeys.slot(uid)]);
   });
 });

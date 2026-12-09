@@ -11,14 +11,10 @@ test.describe("a session without a password", () => {
     const sender = await newDevice(browser);
     const receiver = await newDevice(browser);
 
-    // One file that compresses and spans several chunks, one that does not compress.
-    // Sending them from the start page makes the session.
     const log = makeFile("server.log", 20 * 1024 * 1024, "text");
     const blob = makeFile("holiday-photo.bin", 3 * 1024 * 1024, "random");
     const { code, link } = await createSession(sender.page, { files: [log, blob] });
-    // The code alone opens it, so the link is just the session's address.
     expect(link).toMatch(new RegExp(`/s/${code}$`));
-    // The sender leaves: what it sent stays on the server, for whoever comes with the code.
     await sender.context.close();
 
     await receiver.page.goto(link);
@@ -29,14 +25,10 @@ test.describe("a session without a password", () => {
     expect(statSync(gotLog).size).toBe(statSync(log).size);
     expect(sha256(gotLog)).toBe(sha256(log));
 
-    // The notice was accepted once; the second download starts directly.
     await expect(receiver.page.getByRole("button", { name: "I understand" })).toBeHidden();
     const gotBlob = await download(receiver.page, "holiday-photo.bin", "received-photo.bin");
     expect(sha256(gotBlob)).toBe(sha256(blob));
 
-    // The download worker is registered for its own path only: the page is
-    // not under it, so the app's requests (uploads and their bodies) never
-    // pass through it.
     const worker = await receiver.page.evaluate(async () => {
       const registration = await navigator.serviceWorker.getRegistration("/dl/");
       let scope: string | null = null;
@@ -57,9 +49,6 @@ test.describe("a session without a password", () => {
     const MiB = 1024 * 1024;
     const strong = await newDevice(browser);
     const weak = await newDevice(browser);
-    // What Chromium tells on a computer with 8 GB or more, and on one with 2 GB.
-    // Told the same way to every engine, so the test does not depend on the
-    // machine it runs on.
     for (const [device, memory] of [
       [strong, 8],
       [weak, 2],
@@ -81,13 +70,11 @@ test.describe("a session without a password", () => {
       return sizes;
     };
 
-    // Larger chunks uploaded slower on onesend.click, so no device sends any.
     const strongSizes = declaredChunkSizes(strong.page);
     const fromStrong = makeFile("from-strong.bin", 40 * MiB, "random");
     const { link } = await createSession(strong.page, { files: [fromStrong], membersEdit: true });
     expect(strongSizes).toEqual([8 * MiB]);
 
-    // The weak device moves fewer chunks at once, and both ways stay whole.
     const weakSizes = declaredChunkSizes(weak.page);
     await weak.page.goto(link);
     const fromWeak = makeFile("from-weak.bin", 20 * MiB, "random");
@@ -145,13 +132,11 @@ test.describe("a session without a password", () => {
     const { code } = await createSession(sender.page, {
       files: [makeFile("notes.txt", 2000, "text")],
     });
-    // More can be added from the session page.
     await upload(sender.page, [makeFile("more-notes.txt", 1500, "text")]);
 
     await sender.page.reload();
     await expect(sender.page.getByTestId("session-code")).toContainText(code.slice(0, 4));
     await expect(sender.page.getByTestId("file-row")).toHaveCount(2);
-    // Still the owner: the controls are there.
     await expect(sender.page.getByRole("button", { name: "Destroy" })).toBeVisible();
     await sender.context.close();
   });
@@ -168,7 +153,6 @@ test.describe("a session without a password", () => {
     const got = await download(guest.page, "ghi-chu.txt", "received-ghi-chu.txt");
     expect(sha256(got)).toBe(sha256(note));
 
-    // The owner's invite dialog says who can come in: anyone with the code.
     await owner.page.getByRole("button", { name: "Invite a device" }).click();
     await expect(owner.page.getByText("Anyone with the 8-digit code")).toBeVisible();
     await owner.page.getByRole("button", { name: "Close" }).click();
@@ -184,7 +168,6 @@ test.describe("a session protected by a password", () => {
     const password = "con-meo-xanh-2026";
     const report = makeFile("báo cáo quý 4.txt", 50_000, "text");
     const { code, link } = await createSession(owner.page, { password, files: [report] });
-    // No secret in the link: the password is the secret.
     expect(link.endsWith(`/s/${code}`)).toBe(true);
 
     await typeCode(guest.page, code);
@@ -214,9 +197,6 @@ test.describe("an end-to-end session", () => {
     const owner = await newDevice(browser);
     const guest = await newDevice(browser);
     const stranger = await newDevice(browser);
-    // Everything both devices send, to look for the link secret in it. An
-    // address goes without the part after `#`, which browsers never send
-    // (Playwright still reports it with a page's own address).
     const sent: Buffer[] = [];
     for (const device of [owner, guest]) {
       device.page.on("request", (request) => {
@@ -229,25 +209,21 @@ test.describe("an end-to-end session", () => {
 
     const contract = makeFile("hợp đồng.pdf", 200_000, "random");
     const { code, link } = await createSession(owner.page, { endToEnd: true, files: [contract] });
-    // The secret is after `#`, the part of an address browsers keep to themselves.
     const fragment = /#k=([A-Za-z0-9_-]{43})$/.exec(link);
     expect(fragment).not.toBeNull();
 
-    // The code alone opens nothing.
     await typeCode(stranger.page, code);
     await expect(stranger.page.getByRole("alert")).toContainText(
       "opens only through the link or QR code",
       { timeout: 30_000 },
     );
 
-    // The link does, and the page then takes the secret out of the address bar.
     await guest.page.goto(link);
     await expect(guest.page.getByTestId("file-row")).toHaveCount(1, { timeout: 30_000 });
     expect(new URL(guest.page.url()).hash).toBe("");
     const got = await download(guest.page, "hợp đồng.pdf", "received-contract.pdf");
     expect(sha256(got)).toBe(sha256(contract));
 
-    // Neither device ever sent the secret, as text or as bytes.
     const secretText = fragment![1]!;
     const secretBytes = Buffer.from(secretText, "base64url");
     expect(sent.length).toBeGreaterThan(10);
@@ -262,15 +238,13 @@ test.describe("an end-to-end session", () => {
   });
 });
 
-// The web view of an app (Zalo, Messenger) is a browser that may lack what the app does not give it.
 test.describe("an app's web view", () => {
   test("sends and receives where the session's key cannot be stored", async ({ browser }) => {
     const sender = await newDevice(browser);
     const receiver = await newDevice(browser);
-    // What WebKit answers in an app that gives it no key to wrap stored keys with.
     for (const device of [sender, receiver]) {
       await device.context.addInitScript(() => {
-        // eslint-disable-next-line @typescript-eslint/unbound-method -- called on a store below
+        // eslint-disable-next-line @typescript-eslint/unbound-method
         const put = IDBObjectStore.prototype.put;
         IDBObjectStore.prototype.put = function (value: { key?: unknown }, key?: IDBValidKey) {
           if (value.key instanceof CryptoKey) {
@@ -283,7 +257,6 @@ test.describe("an app's web view", () => {
 
     const photo = makeFile("anh-tu-zalo.bin", 200_000, "random");
     const { link } = await createSession(sender.page, { files: [photo] });
-    // Its maker is still its owner.
     await expect(sender.page.getByRole("button", { name: "Destroy", exact: true })).toBeVisible();
 
     await receiver.page.goto(link);
@@ -297,7 +270,6 @@ test.describe("an app's web view", () => {
   test("says what to do where the app refuses the download", async ({ browser }) => {
     const sender = await newDevice(browser);
     const receiver = await newDevice(browser, { acceptDownloads: false });
-    // Several chunks: a file of one may be handed over whole before the refusal is known.
     const { link } = await createSession(sender.page, {
       files: [makeFile("bao-gia.bin", 30_000_000, "random")],
     });
@@ -323,18 +295,13 @@ test.describe("the owner's control", () => {
     });
     await member.page.goto(link);
     await expect(member.page.getByTestId("file-row")).toHaveCount(1);
-    // Only the owner can delete it.
     await expect(member.page.getByRole("button", { name: "Destroy", exact: true })).toHaveCount(0);
 
     await owner.page.getByRole("button", { name: "Destroy", exact: true }).click();
     await owner.page.getByRole("button", { name: "Destroy now" }).click();
     await expect(owner.page.getByText("This session has ended")).toBeVisible();
-    // The member is told through the event stream, without reloading.
     await expect(member.page.getByText("This session has ended")).toBeVisible({ timeout: 15_000 });
 
-    // The link no longer opens anything. A code without a session is answered
-    // like a live one of any kind, so the page refuses, asks for a password, or
-    // says the session opens only through its link.
     const late = await newDevice(browser);
     await late.page.goto(link);
     await expect(
@@ -357,7 +324,6 @@ test.describe("the owner's control", () => {
     await member.page.goto(link);
     await expect(member.page.getByTestId("file-row")).toHaveCount(1);
 
-    // By default whoever enters takes what is there and changes nothing.
     await expect(member.page.getByTestId("read-only")).toBeVisible();
     await expect(member.page.getByTestId("file-input")).toHaveCount(0);
     const memberNote = member.page.getByTestId("note-text");
@@ -366,7 +332,6 @@ test.describe("the owner's control", () => {
     const got = await download(member.page, "lich-trinh.txt", "member-lich-trinh.txt");
     expect(sha256(got)).toBe(sha256(plan));
 
-    // The owner still adds files and writes.
     await expect(owner.page.getByTestId("read-only")).toHaveCount(0);
     await expect(owner.page.getByTestId("note-text")).toBeEditable();
 
@@ -383,7 +348,6 @@ test.describe("the owner's control", () => {
     });
     await member.page.goto(link);
     await expect(member.page.getByTestId("file-row")).toHaveCount(4);
-    // A device that may delete nothing gets no boxes and no delete buttons.
     await expect(member.page.getByTestId("selection-bar")).toHaveCount(0);
     await expect(member.page.getByTestId("file-tick")).toHaveCount(0);
     await expect(member.page.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
@@ -392,7 +356,6 @@ test.describe("the owner's control", () => {
     const row = (name: string) => rows.filter({ hasText: name });
     await row("a-hop-dong.txt").getByTestId("file-tick").check();
     await row("c-hoa-don.txt").getByTestId("file-tick").check();
-    // The box over the list shows that some are ticked, not all.
     const tickAll = owner.page.getByTestId("tick-all");
     expect(await tickAll.evaluate((box: HTMLInputElement) => box.indeterminate)).toBe(true);
     await owner.page.getByRole("button", { name: "Delete selected (2)" }).click();
@@ -403,7 +366,6 @@ test.describe("the owner's control", () => {
     await expect(rows).toHaveCount(2);
     await expect(row("b-bao-gia.txt")).toHaveCount(1);
     await expect(row("d-bien-ban.txt")).toHaveCount(1);
-    // The other device is told through the event stream.
     await expect(member.page.getByTestId("file-row")).toHaveCount(2, { timeout: 15_000 });
 
     await tickAll.check();
@@ -433,12 +395,10 @@ test.describe("the owner's control", () => {
 
     expect((await sheet.boundingBox())!.height / 760).toBeCloseTo(0.85, 2);
     expect(await overflows()).toBe(true);
-    // The text fills its column, down to the foot of the list beside it.
     const pad = (await owner.page.getByTestId("note-text").boundingBox())!;
     const listBox = (await list.boundingBox())!;
     expect(pad.y + pad.height).toBeGreaterThan(listBox.y + listBox.height - 80);
 
-    // On a phone the sheet starts that tall and grows with what it holds.
     await owner.page.setViewportSize({ width: 390, height: 760 });
     expect((await sheet.boundingBox())!.height).toBeGreaterThan(760 * 0.85);
     expect(await overflows()).toBe(false);
@@ -452,7 +412,6 @@ test.describe("the owner's control", () => {
       makeFile(`hop-dong-${index + 1}.txt`, 1500, "text"),
     );
     await createSession(owner.page, { files });
-    // One more, which does not get through.
     await owner.page.route("**/chunks/*", (route) => route.abort("failed"));
     await owner.page
       .getByTestId("file-input")
@@ -460,11 +419,9 @@ test.describe("the owner's control", () => {
     const moving = owner.page.locator(".ws-moving");
     await expect(moving.getByText("bao-gia.txt")).toBeVisible();
 
-    // Under the list, and not over it.
     const list = (await owner.page.locator(".ws-list").boundingBox())!;
     expect((await moving.boundingBox())!.y).toBeGreaterThanOrEqual(list.y + list.height);
 
-    // On a phone it stays at the foot of the window, and takes little of it.
     await owner.page.setViewportSize({ width: 390, height: 760 });
     await expect(moving).toBeInViewport({ ratio: 1 });
     expect((await moving.boundingBox())!.height).toBeLessThan(760 / 4);
@@ -477,7 +434,6 @@ test.describe("the owner's control", () => {
     const { page } = owner;
     await page.setViewportSize({ width: 360, height: 640 });
     await createSession(page, { files: [makeFile("hop-dong.txt", 1500, "text")] });
-    // The next file stays on its way.
     await page.route("**/chunks/*", () => undefined);
     await page
       .getByTestId("file-input")
@@ -492,7 +448,6 @@ test.describe("the owner's control", () => {
       await expect(part).toBeInViewport({ ratio: 1 });
     }
 
-    // Once it has stopped: why, and how to go on, too.
     await button("Cancel").click();
     await expect(row).toHaveAttribute("data-state", "cancelled");
     await page.unroute("**/chunks/*");
@@ -504,7 +459,6 @@ test.describe("the owner's control", () => {
       await expect(part).toBeInViewport({ ratio: 1 });
     }
     expect(await name.evaluate((text) => text.scrollWidth <= text.clientWidth)).toBe(true);
-    // What the dog says would be over it.
     await expect(page.locator(".dog-talk")).toHaveCSS("visibility", "hidden");
 
     await owner.context.close();
@@ -533,7 +487,6 @@ test.describe("the rest of the app", () => {
     await page.getByRole("button", { name: "VI" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("mã 8 số");
     await expect(page.getByRole("button", { name: "Gửi", exact: true })).toBeVisible();
-    // The policies too.
     await page.getByRole("link", { name: "Quy định sử dụng" }).click();
     await expect(page.getByRole("heading", { name: "Quy định sử dụng" })).toBeVisible();
     await expect(page.getByText("phần mềm độc hại", { exact: true })).toBeVisible();
@@ -553,7 +506,6 @@ test.describe("the rest of the app", () => {
     await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
     expect(violations).toEqual([]);
 
-    // The typefaces come from this origin, so the same policy lets them load.
     const faces = await page.evaluate(async () => {
       await document.fonts.ready;
       return [...document.fonts].map((face) => ({ family: face.family, status: face.status }));
@@ -565,12 +517,10 @@ test.describe("the rest of the app", () => {
   });
 
   test("forbids the network in front of it from rewriting its pages", async ({ request }) => {
-    // An edge that adds a script (an analytics beacon, say) would change what the build produced.
     for (const path of ["/", "/en", "/s/12345678", "/policy/privacy"]) {
       const response = await request.get(path);
       expect(response.headers()["cache-control"], path).toContain("no-transform");
     }
-    // Scripts are left alone, so they can still be compressed on the way.
     const page = await (await request.get("/")).text();
     const script = /src="(\/assets\/[^"]+\.js)"/.exec(page)?.[1];
     expect(script).toBeTruthy();
@@ -579,8 +529,6 @@ test.describe("the rest of the app", () => {
   });
 
   test("never serves the bot-check page on its own origin", async ({ request }) => {
-    // The page that runs the widget lives on an origin of its own (apps/check).
-    // Here its old addresses lead to the app, under the app's strict policy.
     for (const path of ["/check", "/check.html"]) {
       const response = await request.get(path);
       const policy = response.headers()["content-security-policy"] ?? "";

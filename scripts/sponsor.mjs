@@ -1,41 +1,4 @@
 #!/usr/bin/env node
-/**
- * Manages the sponsor slot: who pays for the free sessions, shown as a
- * postage-paid imprint under every page (docs/ARCHITECTURE.md, "Sponsor slot"),
- * and what the support dialog offers: where to ask about sponsoring, and the
- * content that marks a bank transfer as a donation.
- *
- * Sponsors are rows in D1, like every other setting, so one is added or ended
- * without a deploy. The logo is stored in the row and served by this origin;
- * nothing of the sponsor's runs in the page. The API checks every row again
- * before showing it, and the schema has the same limits as CHECK constraints.
- *
- * Usage, from the repository root. Commands act on the local development
- * database unless --remote is given (add --persist-to DIR for another local
- * state folder):
- *
- *   npm run sponsor -- add --id ID --name NAME --url https://… --logo FILE --from WHEN --to WHEN
- *   npm run sponsor -- list
- *   npm run sponsor -- views [ID]
- *   npm run sponsor -- end ID        stop showing it now; its row and counts stay
- *   npm run sponsor -- remove ID     delete it and its counts
- *   npm run sponsor -- contact ADDRESS|none
- *   npm run sponsor -- donate MEMO|none
- *
- * ID: lowercase letters, digits and dashes, such as acme-2026-12. NAME: up to
- * 60 characters, shown as "Free sessions are paid for by NAME". FILE: PNG,
- * JPEG, WebP or AVIF, up to 100 KB, shown at most 160 × 40 CSS pixels (give it
- * 320 × 80 for sharp screens). WHEN: anything Date understands; a bare date
- * (2026-12-05) is midnight UTC, 2026-12-05T00:00+07:00 is midnight in Vietnam.
- * ADDRESS: an https or mailto address, linked from the support dialog. MEMO:
- * the content a donation by bank transfer carries, such as "UNG HO ONESEND"
- * (letters, digits and spaces, up to 25); with it set, the support dialog shows
- * the account the payment provider receives on (PAYMENT sepay only), and a
- * transfer that carries it is logged as a donation. none hides either.
- *
- * Views are counted per UTC day, in total only. Clicks are not counted here:
- * give the sponsor a link with their own campaign tags in --url.
- */
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -45,8 +8,6 @@ import { parseArgs } from "node:util";
 
 const API = fileURLToPath(new URL("../apps/server", import.meta.url));
 
-// The same rules as the wire schema (packages/shared/src/contract) and the CHECK
-// constraints (apps/server/src/shared/database/migrations/0003_sponsors.sql).
 const ID = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const MAX_NAME = 60;
 const MAX_ADDRESS = 500;
@@ -71,8 +32,6 @@ const { values: options, positionals } = parseArgs({
   },
 });
 const [command, argument] = positionals;
-
-// ── Checks ──────────────────────────────────────────────────────────────────
 
 function addressWith(value, protocols, what) {
   let url;
@@ -100,7 +59,6 @@ function moment(value, what) {
   return time;
 }
 
-/** The image format, read from the file's signature. Mirrors sniffLogoType in the API. */
 function sniffLogoType(bytes) {
   const at = (offset, text) =>
     bytes.subarray(offset, offset + text.length).toString("latin1") === text;
@@ -111,8 +69,6 @@ function sniffLogoType(bytes) {
   return null;
 }
 
-// ── D1 ──────────────────────────────────────────────────────────────────────
-
 const sql = (text) => `'${String(text).replaceAll("'", "''")}'`;
 
 function target() {
@@ -121,11 +77,6 @@ function target() {
   return ["--local"];
 }
 
-/**
- * Runs SQL on the database and returns the rows of each statement. A statement
- * with a logo is too long for a command line, so `asFile` sends it as a file;
- * the others go as a command, which returns rows locally and remotely alike.
- */
 function execute(statements, { asFile = false } = {}) {
   const wrangler = (input) =>
     spawnSync(
@@ -155,8 +106,6 @@ function execute(statements, { asFile = false } = {}) {
 }
 
 const iso = (time) => new Date(time).toISOString().replace(".000Z", "Z");
-
-// ── Commands ────────────────────────────────────────────────────────────────
 
 function add() {
   const id = sponsorId(options.id);
@@ -190,7 +139,6 @@ function list() {
   );
   if (rows.length === 0) return console.log("no sponsors");
   const now = Date.now();
-  // Of several whose periods cover now, the one that started last is shown (as in the API).
   const shown = rows.filter((row) => row.starts_at <= now && row.ends_at > now).at(-1)?.id;
   for (const row of rows) {
     let state;

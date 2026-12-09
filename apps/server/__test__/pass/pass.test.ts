@@ -1,3 +1,6 @@
+import { env, exports } from "cloudflare:workers";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
 import type {
   ActivatePassResponse,
   ConfigResponse,
@@ -5,20 +8,19 @@ import type {
   OrderResponse,
   PassView,
   SessionView,
-} from "@onesend/shared/contract";
-import { plusPrice, routes } from "@onesend/shared/contract";
+} from "../../src/shared/contract";
+import { plusPrice, routes } from "../../src/shared/contract";
+import { blobKeys } from "../../src/modules/storage";
 import {
+  CHUNK_OVERHEAD_BYTES,
   chunkCount,
   MAX_CHUNK_SIZE,
   randomBytes,
   toBase64Url,
   toHex,
-} from "@onesend/shared/protocol";
-import { env, exports } from "cloudflare:workers";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { OrderService } from "../../src/service/orders.service";
-import { RetentionService } from "../../src/service/retention.service";
+} from "../../src/shared/protocol";
+import { OrderService } from "../../src/features/orders/orders.service";
+import { RetentionService } from "../../src/features/retention/retention.service";
 import {
   call,
   createSession,
@@ -26,7 +28,9 @@ import {
   declareFile,
   errorCode,
   putChunk,
+  sessionUid,
   setSetting,
+  storedKeys,
   uploadAll,
   view,
 } from "../helpers";
@@ -52,7 +56,6 @@ async function pay(orderId: string): Promise<void> {
   expect(response.status).toBe(200);
 }
 
-/** Buys and pays a new key; returns the key. */
 async function boughtKey(choice: Choice = WEEK_100GB): Promise<string> {
   const order = await buy(choice);
   await pay(order.orderId);
@@ -77,7 +80,6 @@ async function sentBy(token: string): Promise<number> {
   return (await dataOf<PassView>(await passView(token))).storage.used;
 }
 
-/** Declares a file of any size without uploading it: it counts against the key when declared. */
 function declareOnly(code: string, ticket: string, size: number): Promise<Response> {
   return call("POST", routes.files(code), {
     ticket,
@@ -107,7 +109,6 @@ describe("the paid plan", () => {
     expect(upgrade.storageSteps).toEqual(
       [100, 200, 300, 500, 750, 1024, 1536, 2048].map((gib) => gib * GIB),
     );
-    // 100 GB for a day costs what it did before the choice.
     expect(plusPrice(upgrade.price, 1, 100 * GIB)).toBe(15000);
   });
 
@@ -122,7 +123,6 @@ describe("the paid plan", () => {
     expect(order.key).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){4}$/);
     expect(order.payment).toEqual({ kind: "simulated" });
 
-    // The order records what was chosen and what it costs.
     const row = await env.DB.prepare(
       "SELECT days, storage_bytes, amount_vnd, state FROM orders WHERE id = ?",
     )
@@ -135,14 +135,12 @@ describe("the paid plan", () => {
       state: "pending",
     });
 
-    // Before payment the key exists but does not work.
     const early = await activate(order.key);
     expect(early.status).toBe(402);
     expect(await errorCode(early)).toBe("PASS_UNPAID");
 
     const before = Date.now();
     await pay(order.orderId);
-    // Paying twice (a repeated notice) adds the days once.
     await pay(order.orderId);
 
     const { token, pass } = await activated(order.key.toLowerCase(), "Chrome · macOS");
@@ -156,7 +154,6 @@ describe("the paid plan", () => {
       expect.objectContaining({ label: "Chrome · macOS", current: true }),
     ]);
 
-    // Nothing in the database can be used as the key or the token.
     const stored = JSON.stringify(
       await env.DB.prepare("SELECT * FROM passes p JOIN pass_devices d ON d.pass_id = p.id").all(),
     );
@@ -175,7 +172,6 @@ describe("the paid plan", () => {
       expect(response.status).toBe(400);
       expect(await errorCode(response)).toBe("BAD_REQUEST");
     }
-    // Days that are not a whole number, or the days or the space alone, do not match the API.
     for (const body of [
       { days: 0, storageBytes: 100 * GIB },
       { days: 1.5, storageBytes: 100 * GIB },
@@ -203,7 +199,6 @@ describe("the paid plan", () => {
     const order = await buy({ days: 3, storageBytes: 100 * GIB });
     expect(order.amountVnd).toBe(60000);
 
-    // The price changes before the payment arrives; the order still costs what it did.
     await setSetting("plus_price", {
       perDayVnd: 10000,
       perGibDayVnd: 50,
@@ -268,7 +263,6 @@ describe("a key's devices", () => {
     expect(fourth.status).toBe(403);
     expect(await errorCode(fourth)).toBe("LIMIT_DEVICES");
 
-    // The new device sees where the key is used, with the key alone.
     const lookup = await call("POST", routes.passLookup(), { json: { key } });
     const listed = await dataOf<PassView>(lookup);
     expect(listed.devices.map((device) => device.label)).toEqual(["Laptop", "Phone", "Tablet"]);
@@ -279,7 +273,6 @@ describe("a key's devices", () => {
     expect(revoked.status).toBe(200);
     await activated(key, "Office PC");
 
-    // The signed-out device is out at once.
     const gone = await passView(first.token);
     expect(gone.status).toBe(401);
     expect(await errorCode(gone)).toBe("TICKET_INVALID");
@@ -319,10 +312,8 @@ describe("sessions created with a key", () => {
 
     const seen: SessionView = await view(session.code, session.owner);
     expect(seen.planId).toBe("plus");
-    // A plan is its space and its lifetime; nothing else differs.
     expect(seen.limits).toEqual({ maxSessionBytes: 300 * GIB });
 
-    // A session without a key holds 2 GiB for 3 hours.
     const free = await createSession();
     expect(free.created.planId).toBe("free");
     expect(free.created.limits.maxSessionBytes).toBe(2 * GIB);
@@ -353,7 +344,6 @@ describe("sessions created with a key", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 2 * DAY);
     await expect(createSession({ passToken: token })).rejects.toThrow(/403.*PASS_EXPIRED/);
-    // The key can still be looked at.
     const seen = await dataOf<PassView>(await passView(token));
     expect(seen.state).toBe("expired");
   });
@@ -364,7 +354,6 @@ describe("sessions created with a key", () => {
     const two = await createSession({ passToken: token });
 
     expect((await declareOnly(one.code, one.owner, 60 * GIB)).status).toBe(201);
-    // 60 GB + 50 GB is more than the key's 100 GB, though each session alone has room.
     const refused = await declareOnly(two.code, two.owner, 50 * GIB);
     expect(refused.status).toBe(403);
     expect(await errorCode(refused)).toBe("LIMIT_PASS_BYTES");
@@ -379,7 +368,6 @@ describe("sessions created with a key", () => {
     const { token } = await activated(await boughtKey());
     const session = await createSession({ passToken: token });
 
-    // A file that arrived whole counts for good, deleted or not.
     const arrived = await declareFile(session.code, session.owner, 200_000);
     await uploadAll(session.code, arrived);
     const afterArrived = await sentBy(token);
@@ -390,7 +378,6 @@ describe("sessions created with a key", () => {
     expect(removed.status).toBe(200);
     expect(await sentBy(token)).toBe(afterArrived);
 
-    // A file that never arrived goes back when it is deleted.
     expect((await declareOnly(session.code, session.owner, 10 * GIB)).status).toBe(201);
     expect(await sentBy(token)).toBeGreaterThan(afterArrived + 10 * GIB - 1);
     const { files } = await view(session.code, session.owner);
@@ -398,7 +385,6 @@ describe("sessions created with a key", () => {
     await call("DELETE", routes.file(session.code, waiting.id), { ticket: session.owner });
     expect(await sentBy(token)).toBe(afterArrived);
 
-    // Half of a file arrived when its session ends: the other half goes back.
     const half = await declareFile(session.code, session.owner, 4 * 64 * 1024);
     const counted = await sentBy(token);
     for (const index of [0, 1]) {
@@ -412,14 +398,52 @@ describe("sessions created with a key", () => {
     expect(left).toBe(afterArrived + half.chunks[0]!.length + half.chunks[1]!.length);
   });
 
+  it("get nothing back for a chunk that arrived and was sent again smaller", async () => {
+    const { token } = await activated(await boughtKey());
+    const session = await createSession({ passToken: token });
+    const empty = new Uint8Array(CHUNK_OVERHEAD_BYTES);
+    const remove = (fileId: string) =>
+      call("DELETE", routes.file(session.code, fileId), { ticket: session.owner });
+
+    const file = await declareFile(session.code, session.owner, 200_000);
+    await uploadAll(session.code, file);
+    const afterOne = await sentBy(token);
+    for (const index of file.chunks.keys()) {
+      expect((await putChunk(session.code, file, index, empty)).status).toBe(200);
+    }
+    await remove(file.fileId);
+    expect(await sentBy(token)).toBe(afterOne);
+
+    const other = await declareFile(session.code, session.owner, 200_000);
+    const afterTwo = await sentBy(token);
+    for (const index of other.chunks.keys()) await putChunk(session.code, other, index, empty);
+    await call("POST", routes.lock(session.code), { ticket: session.owner });
+    for (const [index, chunk] of other.chunks.entries()) {
+      expect((await putChunk(session.code, other, index, chunk)).status).toBe(409);
+    }
+    await call("POST", routes.unlock(session.code), { ticket: session.owner });
+    await remove(other.fileId);
+    expect(await sentBy(token)).toBe(afterTwo);
+  });
+
+  it("store nothing of a file the key has no room for", async () => {
+    const { token } = await activated(await boughtKey());
+    const one = await createSession({ passToken: token });
+    const two = await createSession({ passToken: token });
+    expect((await declareOnly(one.code, one.owner, 60 * GIB)).status).toBe(201);
+    const refused = await declareOnly(two.code, two.owner, 50 * GIB);
+    expect(await errorCode(refused)).toBe("LIMIT_PASS_BYTES");
+
+    const uid = await sessionUid(two.code);
+    expect(await storedKeys(blobKeys.session(uid))).toEqual([blobKeys.slot(uid)]);
+  });
+
   it("are not counted against the free daily allowance", async () => {
     const { token } = await activated(await boughtKey());
     const session = await createSession({ passToken: token });
-    // No room at all for free sessions today...
     await setSetting("max_free_upload_bytes_per_day", 1);
     await setSetting("max_free_upload_bytes_per_network_per_day", 1);
     try {
-      // ...and a key's session still takes files.
       expect((await declareOnly(session.code, session.owner, 10 * GIB)).status).toBe(201);
       const free = await createSession();
       const refused = await declareOnly(free.code, free.owner, 1000);

@@ -1,26 +1,19 @@
+import { env } from "cloudflare:workers";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
 import type {
   ActivatePassResponse,
   ConfigResponse,
   OrderResponse,
   OrderStatus,
-} from "@onesend/shared/contract";
-import { routes } from "@onesend/shared/contract";
-import { toHex, utf8 } from "@onesend/shared/protocol";
-import { env } from "cloudflare:workers";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { app } from "../../src/app";
+} from "../../src/shared/contract";
+import { routes } from "../../src/shared/contract";
+import { toHex, utf8 } from "../../src/shared/protocol";
+import { app } from "../../src/bootstrap/app";
 import { dataOf, errorCode, setSetting } from "../helpers";
 
-/**
- * Payment by bank transfer, confirmed by SePay's notices. The shared test
- * setup sells with the simulated payment; these tests call the app with SePay
- * configured instead, and sign notices the way SePay does.
- */
 const SECRET = "test-sepay-webhook-secret";
 const ACCOUNT = "0123456789";
-// Defined, not assigned: an assignment would pass through to the shared `env`
-// behind it and switch every other test in this file to SePay too.
 const withSepay = Object.create(env, {
   PAYMENT: { value: "sepay" },
   SEPAY_BANK_BIN: { value: "970422" },
@@ -71,7 +64,6 @@ async function buy(chatRef?: string): Promise<OrderResponse> {
   return dataOf<OrderResponse>(response);
 }
 
-/** A transfer notice as SePay sends it (the fields its documentation lists). */
 function transfer(fields: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: 92704,
@@ -158,7 +150,6 @@ describe("payment by bank transfer through SePay", () => {
     expect(await stateOf(order.orderId)).toBe("pending");
     expect(await errorCode(await activate(order.key))).toBe("PASS_UNPAID");
 
-    // Banks add their own words around the content and may change its case.
     const response = await notify(
       transfer({
         transferAmount: order.amountVnd,
@@ -220,7 +211,6 @@ describe("payment by bank transfer through SePay", () => {
     const unsigned = await send("POST", routes.sepayNotice(), { json: notice });
     expect(unsigned.status).toBe(400);
 
-    // A body changed after signing is refused too.
     const body = JSON.stringify(notice);
     const timestamp = String(Math.floor(Date.now() / 1000));
     const forged = await send("POST", routes.sepayNotice(), {
@@ -233,6 +223,19 @@ describe("payment by bank transfer through SePay", () => {
     });
     expect(forged.status).toBe(400);
 
+    expect(await stateOf(order.orderId)).toBe("pending");
+  });
+
+  it("reads no more of a notice than a notice can be, whoever signed it", async () => {
+    const order = await buy();
+    const notice = transfer({
+      transferAmount: order.amountVnd,
+      content: order.reference,
+      junk: "x".repeat(40_000),
+    });
+    const response = await notify(notice);
+    expect(response.status).toBe(413);
+    expect(await errorCode(response)).toBe("PAYLOAD_TOO_LARGE");
     expect(await stateOf(order.orderId)).toBe("pending");
   });
 
@@ -259,7 +262,6 @@ describe("donations by bank transfer", () => {
     return (await dataOf<ConfigResponse>(response)).sponsorship.donation;
   }
 
-  /** The events logged while `run` ran. */
   async function logged(run: () => Promise<void>): Promise<string[]> {
     const lines: string[] = [];
     const keep = (line: unknown) => {
@@ -273,9 +275,7 @@ describe("donations by bank transfer", () => {
     for (const line of lines) {
       try {
         events.push(String((JSON.parse(line) as { event?: unknown }).event));
-      } catch {
-        // Not one of the app's structured lines.
-      }
+      } catch {}
     }
     return events;
   }
@@ -292,7 +292,6 @@ describe("donations by bank transfer", () => {
       memo: "UNG HO ONESEND",
     });
 
-    // Content a bank would change offers no transfer, instead of a code that misleads.
     await setSetting("donation_memo", "Ủng hộ onesend");
     expect(await donation()).toBeNull();
   });
@@ -324,7 +323,6 @@ describe("donations by bank transfer", () => {
 
   it("keeps a transfer without the donation content for the owner to pay back", async () => {
     const events = await logged(async () => {
-      // Without donation content set, nothing is taken for a donation.
       const response = await notify(transfer({ transferAmount: 50000, content: "UNG HO ONESEND" }));
       expect(response.status).toBe(200);
     });
@@ -347,7 +345,6 @@ describe("payment in the chat", () => {
     await setSetting("donation_memo", "");
   });
 
-  /** Stands in for StepX, which takes everything, unless told what to answer first. */
   function stepx(...first: number[]) {
     return vi
       .spyOn(globalThis, "fetch")
@@ -356,7 +353,6 @@ describe("payment in the chat", () => {
       );
   }
 
-  /** What StepX was told the last time, once the signature is checked as StepX checks it. */
   async function heard(fetched: ReturnType<typeof stepx>) {
     const request = new Request(...(fetched.mock.lastCall as Parameters<typeof fetch>));
     const id = request.headers.get("webhook-id")!;
@@ -398,7 +394,6 @@ describe("payment in the chat", () => {
       .first<{ chat_ref: string | null }>();
     expect(row).toEqual({ chat_ref: null });
 
-    // The same notice again is nothing new.
     await notify(notice, { environment: withChat });
     expect(fetched).toHaveBeenCalledOnce();
   });

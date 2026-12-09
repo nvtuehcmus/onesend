@@ -1,17 +1,18 @@
-import { blobKeys } from "../../src/shared/provider/blob-store";
-import type { GrantResponse, UploadStatusResponse } from "@onesend/shared/contract";
-import { GRANT_HEADER, MAX_FILES_PER_DELETE, routes } from "@onesend/shared/contract";
+import { runDurableObjectAlarm } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { blobKeys } from "../../src/modules/storage";
+import type { GrantResponse, UploadStatusResponse } from "../../src/shared/contract";
+import { GRANT_HEADER, MAX_FILES_PER_DELETE, routes } from "../../src/shared/contract";
 import {
   CHUNK_OVERHEAD_BYTES,
   fromBase64Url,
   randomBytes,
   toBase64Url,
   toHex,
-} from "@onesend/shared/protocol";
-import { runDurableObjectAlarm } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
+} from "../../src/shared/protocol";
+import { signGrant } from "../../src/shared/token";
 import {
   call,
   CHUNK_SIZE,
@@ -72,7 +73,6 @@ describe("uploading and downloading", () => {
       ].sort(),
     );
 
-    // A device must register a download before it can read chunks.
     const early = await call("GET", routes.chunk(session.code, file.fileId, 1), { ticket: member });
     expect(early.status).toBe(404);
 
@@ -87,7 +87,6 @@ describe("uploading and downloading", () => {
     expect(response.headers.get("content-type")).toBe("application/octet-stream");
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(file.chunks[1]);
 
-    // Counted once per device and file; an uploader reading its own file is not counted.
     await call("POST", routes.download(session.code, file.fileId), { ticket: member });
     await call("POST", routes.download(session.code, file.fileId), { ticket: session.owner });
     const own = await call("GET", routes.chunk(session.code, file.fileId, 0), {
@@ -117,7 +116,6 @@ describe("uploading and downloading", () => {
     });
     const status = await dataOf<UploadStatusResponse>(response);
     expect(status.chunks).toBe(10);
-    // Bits 0 and 3 of the first byte, bit 1 of the second.
     expect([...fromBase64Url(status.committed)]).toEqual([0b0000_1001, 0b0000_0010]);
 
     const member = await join(session);
@@ -152,7 +150,6 @@ describe("upload grants", () => {
     });
     expect(tampered.status).toBe(403);
 
-    // A grant of one session is useless in another, even for the same file id.
     const elsewhere = await createSession();
     const crossSession = await call("PUT", routes.chunk(elsewhere.code, file.fileId, 0), {
       body,
@@ -220,23 +217,56 @@ describe("chunk sizes", () => {
 
   it("never let a file store more than was reserved for it", async () => {
     const session = await createSession();
-    // The last chunk holds 10 plaintext bytes; a full-size body there is refused and removed.
     const file = await declareFile(session.code, session.owner, CHUNK_SIZE + 10);
     const oversized = await putChunk(session.code, file, 1, file.chunks[0]!);
-    expect(oversized.status).toBe(409);
-    expect(await errorCode(oversized)).toBe("CHUNK_REJECTED");
+    expect(oversized.status).toBe(413);
+    expect(await errorCode(oversized)).toBe("PAYLOAD_TOO_LARGE");
 
     const uid = await sessionUid(session.code);
     expect(await storedKeys(blobKeys.file(uid, file.fileId))).toEqual([
       blobKeys.meta(uid, file.fileId),
     ]);
   });
+
+  it("stay so for a chunk that is sent again, under a grant that was renewed", async () => {
+    const session = await createSession();
+    const file = await declareFile(session.code, session.owner, 1);
+    expect((await putChunk(session.code, file, 0, file.chunks[0]!)).status).toBe(200);
+    const renewed = await call("POST", routes.grant(session.code, file.fileId), {
+      ticket: session.owner,
+    });
+    const { grant } = await dataOf<GrantResponse>(renewed);
+
+    const full = new Uint8Array(CHUNK_SIZE + CHUNK_OVERHEAD_BYTES);
+    for (const held of [file, { ...file, grant }]) {
+      expect((await putChunk(session.code, held, 0, full)).status).toBe(413);
+    }
+    const key = blobKeys.chunk(await sessionUid(session.code), file.fileId, 0);
+    expect((await env.BLOBS.head(key))?.size).toBe(1 + CHUNK_OVERHEAD_BYTES);
+  });
+
+  it("are checked by the session too, for a grant that does not bound the last chunk", async () => {
+    const session = await createSession();
+    const uid = await sessionUid(session.code);
+    const file = await declareFile(session.code, session.owner, CHUNK_SIZE + 10);
+    const grant = await signGrant(env.SIGNING_KEY, {
+      code: session.code,
+      uid,
+      fileId: file.fileId,
+      chunks: 2,
+      maxBytes: CHUNK_SIZE + CHUNK_OVERHEAD_BYTES,
+      expiresAt: Date.now() + 60_000,
+    });
+    const oversized = await putChunk(session.code, { ...file, grant }, 1, file.chunks[0]!);
+    expect(oversized.status).toBe(409);
+    expect(await errorCode(oversized)).toBe("CHUNK_REJECTED");
+    expect(await storedKeys(blobKeys.chunk(uid, file.fileId, 1))).toEqual([]);
+  });
 });
 
 describe("declaring files", () => {
   it("lets files take the session's space, and nothing else bounds them", async () => {
     await setPlan("max_session_bytes", CHUNK_SIZE * 4);
-    // The older limit columns are no longer read: setting them changes nothing.
     await setPlan("max_files", 1);
     await setPlan("max_file_bytes", 1);
     try {
@@ -262,7 +292,6 @@ describe("declaring files", () => {
       expect(wrongChunks.status).toBe(400);
 
       expect((await declare(CHUNK_SIZE * 3)).status).toBe(201);
-      // 3 chunks are reserved (plus overhead); another 2 would pass the session's space.
       const overSession = await declare(CHUNK_SIZE * 2);
       expect(overSession.status).toBe(403);
       expect(await errorCode(overSession)).toBe("LIMIT_BYTES");
@@ -315,7 +344,6 @@ describe("while a session is locked", () => {
     expect((await putChunk(session.code, file, 0, file.chunks[0]!)).status).toBe(200);
     await call("POST", routes.lock(session.code), { ticket: session.owner });
 
-    // A retry whose first answer was lost arrives after the lock.
     expect((await putChunk(session.code, file, 0, file.chunks[0]!)).status).toBe(409);
     const uid = await sessionUid(session.code);
     const stored = await env.BLOBS.get(blobKeys.chunk(uid, file.fileId, 0));
@@ -351,7 +379,6 @@ describe("deleting a file", () => {
     const uid = await sessionUid(session.code);
     expect(await storedKeys(blobKeys.file(uid, file.fileId))).toEqual([]);
     expect(await storedKeys(blobKeys.file(uid, kept.fileId))).toHaveLength(2);
-    // The session itself is untouched.
     expect((await view(session.code, session.owner)).state).toBe("active");
   });
 });
@@ -403,7 +430,6 @@ describe("deleting several files at once", () => {
     expect(await errorCode(refused)).toBe("OWNER_ONLY");
     expect((await view(session.code, member)).files).toHaveLength(2);
 
-    // Its own files alone, a member may delete.
     expect((await deleteFiles(session.code, member, [own.fileId])).status).toBe(200);
     const left = (await view(session.code, member)).files.map((entry) => entry.id);
     expect(left).toEqual([owners.fileId]);
@@ -417,14 +443,12 @@ describe("deleting several files at once", () => {
       expect(answer.status).toBe(422);
       expect(await errorCode(answer)).toBe("VALIDATION_FAILED");
     }
-    // A list of files that are all gone already is no error.
     expect((await deleteFiles(session.code, session.owner, ids.slice(1))).status).toBe(200);
   });
 });
 
 describe("download limits", () => {
   it("do not exist unless the owner sets the session to end after some", async () => {
-    // The older limit column is no longer read: setting it changes nothing.
     await setPlan("max_downloads", 1);
     try {
       const session = await createSession();
@@ -452,7 +476,6 @@ describe("download limits", () => {
     const path = routes.download(session.code, file.fileId);
     expect((await call("POST", path, { ticket: first })).status).toBe(200);
     expect((await call("POST", path, { ticket: second })).status).toBe(403);
-    // Still readable while the counted download runs.
     const chunk = await call("GET", routes.chunk(session.code, file.fileId, 0), { ticket: first });
     expect(chunk.status).toBe(200);
     await chunk.arrayBuffer();

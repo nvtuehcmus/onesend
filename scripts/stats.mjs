@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * Prints the visit counter's daily totals (docs/ARCHITECTURE.md, "Visit
- * counter"): pages opened, browsers counted, and the most pages open at the
- * same time, per counting day (midnight to midnight in Vietnam, UTC+7).
- *
- * The counter's object copies its totals to D1 about once a minute, so the
- * last row can trail the footer by a minute. How many pages are open right now
- * is not stored; the footer of any page shows it.
- *
- * Usage, from the repository root. Reads the local development database
- * unless --remote is given (add --persist-to DIR for another local state folder):
- *
- *   npm run stats                  the last 30 days
- *   npm run stats -- --days 90     the last 90 days
- *   npm run stats -- --remote      the deployed site
- */
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -47,7 +31,6 @@ function target() {
   return ["--local"];
 }
 
-/** Runs read-only SQL on the database and returns the rows of each statement. */
 function query(statements) {
   const run = spawnSync(
     "npx",
@@ -67,7 +50,6 @@ function query(statements) {
   return JSON.parse(run.stdout).map((result) => result.results ?? []);
 }
 
-/** The time of day in Vietnam, `21:10`. */
 function vietnamTime(at) {
   if (at === null) return "";
   return new Date(at + VIETNAM_OFFSET_MS).toISOString().slice(11, 16);

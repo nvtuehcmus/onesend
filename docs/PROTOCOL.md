@@ -1,6 +1,6 @@
 # The onesend protocol, version 1
 
-This document specifies how onesend protects files: which keys exist, how they are derived, and the exact bytes that are stored. It is written so that an independent implementation can interoperate, and so that a reviewer can check the code against it. The reference implementation is `packages/shared/src/protocol`; `packages/shared/src/protocol/vectors/v1.json` holds known-answer vectors, and `src/__test__/interop.test.ts` re-derives every construction below with a second implementation (OpenSSL, through Node).
+This document specifies how onesend protects files: which keys exist, how they are derived, and the exact bytes that are stored. It is written so that an independent implementation can interoperate, and so that a reviewer can check the code against it. The reference implementation is `apps/server/src/shared/protocol`; there, `vectors/v1.json` holds known-answer vectors, and `__test__/interop.test.ts` re-derives every construction below with a second implementation (OpenSSL, through Node).
 
 Anything that changes a byte described here needs a new protocol version.
 
@@ -167,7 +167,7 @@ Padding hides the length of the file name. A record is at most 8 KiB. The kind b
 
 A receiver validates every field before use: the sender is another participant, not a trusted party. In particular the number of chunks and the size of each chunk are computed from `size` and `chunkSize` in this record, never taken from the server, which is how a truncated or extended file is detected.
 
-File names are sanitised before they are shown or used to save a file (`apps/web/src/transfer/names.ts`).
+File names are sanitised before they are shown or used to save a file (`apps/ui/src/modules/transfer/core/names.ts`).
 
 ### 7.1 Thumbnails
 

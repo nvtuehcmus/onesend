@@ -1,8 +1,8 @@
-import type { LanEvent, SessionEvent, SignalEvent } from "@onesend/shared/contract";
-import { routes } from "@onesend/shared/contract";
-import { randomBytes, toBase64Url } from "@onesend/shared/protocol";
 import { describe, expect, it } from "vitest";
 
+import type { LanEvent, SessionEvent, SignalEvent } from "../../src/shared/contract";
+import { routes } from "../../src/shared/contract";
+import { randomBytes, toBase64Url } from "../../src/shared/protocol";
 import type { Stream } from "../helpers";
 import { call, createSession, dataOf, declareFile, errorCode, join, openStream } from "../helpers";
 
@@ -10,7 +10,6 @@ const isLan = (event: SessionEvent): event is LanEvent => event.type === "lan";
 const isSignal = (event: SessionEvent): event is SignalEvent => event.type === "signal";
 const sealed = () => toBase64Url(randomBytes(120));
 
-/** Joins the view and returns this connection's id. */
 async function enter(stream: Stream): Promise<string> {
   stream.send({ type: "lan", on: true });
   const event = await stream.next((e): e is LanEvent => isLan(e) && e.self !== null);
@@ -22,13 +21,11 @@ describe("the local-network view", () => {
     const session = await createSession();
     const a = await openStream(session.code, session.owner);
     const b = await openStream(session.code, await join(session));
-    // On connecting, each learns the view is empty.
     expect(await a.next(isLan)).toEqual({ type: "lan", self: null, peers: [] });
     expect(await b.next(isLan)).toEqual({ type: "lan", self: null, peers: [] });
 
     const aId = await enter(a);
     expect(aId).toMatch(/^[0-9a-f]{32}$/);
-    // Not in the view, B still sees that someone waits there.
     expect(await b.next(isLan)).toEqual({ type: "lan", self: null, peers: [aId] });
 
     const bId = await enter(b);
@@ -37,7 +34,6 @@ describe("the local-network view", () => {
     a.send({ type: "lan", on: false });
     expect(await b.next(isLan)).toEqual({ type: "lan", self: bId, peers: [] });
 
-    // Closing the connection also takes it out of the view.
     const aAgain = await enter(a);
     expect(await b.next(isLan)).toEqual({ type: "lan", self: bId, peers: [aAgain] });
     a.close();
@@ -55,7 +51,6 @@ describe("the local-network view", () => {
     const data = sealed();
     a.send({ type: "signal", to: bId, data });
     expect(await b.next(isSignal)).toEqual({ type: "signal", from: aId, data });
-    // Never echoed to the sender.
     expect(await a.quiet(isSignal)).toBe(true);
     a.close();
     b.close();
@@ -71,21 +66,17 @@ describe("the local-network view", () => {
     const bId = await enter(b);
     const strangerId = await enter(stranger);
 
-    // To a connection of another session: nobody receives it.
     a.send({ type: "signal", to: strangerId, data: sealed() });
     expect(await stranger.quiet(isSignal)).toBe(true);
 
-    // From another session to a connection of this one: nobody receives it.
     stranger.send({ type: "signal", to: bId, data: sealed() });
     expect(await b.quiet(isSignal)).toBe(true);
 
-    // From a connection that left the view.
     a.send({ type: "lan", on: false });
     await b.next((e): e is LanEvent => isLan(e) && e.peers.length === 0);
     a.send({ type: "signal", to: bId, data: sealed() });
     expect(await b.quiet(isSignal)).toBe(true);
 
-    // Malformed messages are ignored and do not close the stream.
     for (const junk of ["not json", '{"type":"signal","to":"x","data":"!"}', "{}"]) b.send(junk);
     b.send({ type: "signal", to: bId, data: sealed() });
     expect(await b.quiet(isSignal)).toBe(true);
@@ -107,7 +98,6 @@ describe("the local-network view", () => {
       200,
     );
     member.send({ type: "signal", to: ownerId, data: sealed() });
-    // The member is taken out of the view instead.
     expect(await owner.next((e): e is LanEvent => isLan(e) && e.peers.length === 0)).toEqual({
       type: "lan",
       self: ownerId,
@@ -129,7 +119,6 @@ describe("the local-network view", () => {
     expect((await call("POST", routes.lock(session.code), { ticket: session.owner })).status).toBe(
       200,
     );
-    // Without the member sending anything, both learn that it left the view.
     expect(await owner.next((e): e is LanEvent => isLan(e) && e.peers.length === 0)).toEqual({
       type: "lan",
       self: ownerId,
@@ -140,7 +129,6 @@ describe("the local-network view", () => {
       self: null,
       peers: [ownerId],
     });
-    // The owner's signals no longer reach it, and it cannot come back while locked.
     owner.send({ type: "signal", to: memberId, data: sealed() });
     expect(await member.quiet(isSignal)).toBe(true);
     member.send({ type: "lan", on: true });
@@ -165,7 +153,6 @@ describe("the local-network view", () => {
     const a = await openStream(session.code, session.owner);
     const b = await openStream(session.code, await join(session));
     await enter(b);
-    // Each toggle is told to every connection; past the budget, toggles are ignored.
     for (let index = 0; index < 130; index++) a.send({ type: "lan", on: index % 2 === 0 });
     let told = 0;
     while (!(await b.quiet(isLan, 400))) told++;
@@ -208,10 +195,8 @@ describe("the local-network view", () => {
     const ask = (peerId: string, fileId = file.fileId) =>
       call("GET", routes.source(session.code, fileId, peerId), { ticket: memberTicket });
     expect(await dataOf(await ask(uploaderId))).toEqual({ uploader: true });
-    // Any other connection, the asker's own included, is not the file's source.
     expect(await dataOf(await ask(memberId))).toEqual({ uploader: false });
     expect(await dataOf(await ask("ab".repeat(16)))).toEqual({ uploader: false });
-    // Once the uploader leaves the view, it is no longer there to take the copy from.
     uploader.send({ type: "lan", on: false });
     await member.next((e): e is LanEvent => isLan(e) && e.peers.length === 0);
     expect(await dataOf(await ask(uploaderId))).toEqual({ uploader: false });

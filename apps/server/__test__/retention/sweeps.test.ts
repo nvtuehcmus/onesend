@@ -1,10 +1,3 @@
-/**
- * The scheduled sweeps: what they clean up when a session's own deletion did
- * not finish, and what they must never touch.
- */
-import { blobKeys } from "../../src/shared/provider/blob-store";
-import { routes } from "@onesend/shared/contract";
-import { randomBytes, toHex } from "@onesend/shared/protocol";
 import {
   createScheduledController,
   runDurableObjectAlarm,
@@ -13,13 +6,19 @@ import {
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CRON } from "../../src/job/cron";
+import { blobKeys } from "../../src/modules/storage";
+import { routes } from "../../src/shared/contract";
+import { randomBytes, toHex } from "../../src/shared/protocol";
+import { CRON } from "../../src/bootstrap/cron";
 import jobs from "../../src/jobs";
-import type { PurgeJob } from "../../src/service/purge.types";
-import { PURGE_DEAD_LETTERS, PURGE_QUEUE } from "../../src/service/purge.types";
-import type { JobsEnv } from "../../src/env";
-import { PurgeService } from "../../src/service/purge.service";
-import { RetentionService } from "../../src/service/retention.service";
+import type { JobsEnv } from "../../src/config/env";
+import type { PurgeJob } from "../../src/features/retention/purge.service";
+import {
+  PURGE_DEAD_LETTERS,
+  PURGE_QUEUE,
+  PurgeService,
+} from "../../src/features/retention/purge.service";
+import { RetentionService } from "../../src/features/retention/retention.service";
 import {
   call,
   createSession,
@@ -56,7 +55,6 @@ async function inDirectory(uid: string): Promise<boolean> {
   return row !== null;
 }
 
-/** Blobs under a session prefix that no session object knows about. */
 async function plantBlobs(uid: string, count = 2): Promise<void> {
   for (let i = 0; i < count; i++) {
     await env.BLOBS.put(blobKeys.chunk(uid, "cd".repeat(16), i), new Uint8Array(40));
@@ -71,7 +69,6 @@ describe("the five-minute sweep", () => {
     const uid = await sessionUid(session.code);
     const stub = env.SESSIONS.getByName(session.code);
 
-    // The session's own clock is gone: as if its alarm had failed for good.
     await runInDurableObject(stub, (_instance, state) => state.storage.deleteAlarm());
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(session.created.expiresAt + 5 * MINUTE);
@@ -80,14 +77,11 @@ describe("the five-minute sweep", () => {
 
     await runCron(CRON.expired);
     expect((await lastRun("expired"))?.checked).toBeGreaterThanOrEqual(1);
-    // The sweep only queued it; the queue's consumer asks the object, which
-    // ends the session, and then deletes what the session stored.
     expect((await waitingPurges()).map((row) => row.key)).toContain(`session:${uid}`);
     expect(await drainPurges()).toEqual([`session:${uid}`]);
     expect(await storedKeys(blobKeys.session(uid))).toEqual([]);
     expect(await inDirectory(uid)).toBe(true);
 
-    // Once the last upload grant has expired, one more listing ends it.
     vi.setSystemTime(session.created.expiresAt + 21 * MINUTE);
     expect(await drainPurges()).toEqual([]);
     expect(await inDirectory(uid)).toBe(false);
@@ -128,7 +122,6 @@ describe("the five-minute sweep", () => {
     expect(await storedKeys(blobKeys.session(uid))).toHaveLength(2);
     await drainPurges();
 
-    // Its row goes once a listing comes back empty.
     expect(await storedKeys(blobKeys.session(uid))).toEqual([]);
     expect(await inDirectory(uid)).toBe(false);
     expect(await waitingPurges()).toEqual([]);
@@ -145,7 +138,6 @@ describe("the five-minute sweep", () => {
 
     await runCron(CRON.expired);
     expect((await lastRun("expired"))?.acted).toBe(1);
-    // Still waiting: the next run does not send it again.
     await runCron(CRON.expired);
     expect((await lastRun("expired"))?.acted).toBe(0);
     expect(await waitingPurges()).toHaveLength(1);
@@ -155,7 +147,6 @@ describe("the five-minute sweep", () => {
     const session = await createSession();
     const uid = await sessionUid(session.code);
     const stub = env.SESSIONS.getByName(session.code);
-    // The alarm is gone, so only the sweep could end this session.
     await runInDurableObject(stub, (_instance, state) => state.storage.deleteAlarm());
 
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -176,7 +167,6 @@ describe("the hourly sweep", () => {
   beforeEach(async () => {
     await setSetting("orphan_grace_seconds", 0);
     await setSetting("orphan_breaker", 15);
-    // Start every test from an empty bucket except for what it plants itself.
     for (const key of await storedKeys(blobKeys.root())) await env.BLOBS.delete(key);
     await env.DB.prepare("DELETE FROM sweep_state").run();
   });
@@ -221,7 +211,6 @@ describe("the hourly sweep", () => {
 
     await runCron(CRON.orphans);
     await drainPurges();
-    // The consumer left them, and the job is done: a later sweep finds them again.
     expect(await storedKeys(blobKeys.session(orphan))).toHaveLength(2);
     expect(await waitingPurges()).toEqual([]);
   });
@@ -254,7 +243,6 @@ describe("the hourly sweep", () => {
 });
 
 describe("the purge queue", () => {
-  /** A live session whose directory row is wrong, so its job writes to the directory. */
   async function liveSessionJob(): Promise<PurgeJob> {
     const session = await createSession();
     return { kind: "session", uid: await sessionUid(session.code), code: session.code };
@@ -277,19 +265,16 @@ describe("the purge queue", () => {
     await env.DB.prepare("INSERT INTO purge_jobs (key, job, queued_at) VALUES (?, ?, ?)")
       .bind(`session:${job.uid}`, JSON.stringify(job), Date.now())
       .run();
-    // The directory cannot be written: the job fails where it corrects it.
     await env.DB.prepare("ALTER TABLE sessions RENAME TO sessions_unavailable").run();
     try {
       for (const queue of [PURGE_QUEUE, PURGE_DEAD_LETTERS]) {
         const result = await deliver(queue, [job]);
-        // Retried with the consumer's own delay: a minute, or three hours.
         expect(result.retryMessages.map((retry) => retry.msgId)).toEqual(["m0"]);
         expect(result.explicitAcks).toEqual([]);
       }
     } finally {
       await env.DB.prepare("ALTER TABLE sessions_unavailable RENAME TO sessions").run();
     }
-    // Still waiting, so no sweep sends it twice meanwhile.
     expect(await waitingPurges()).toHaveLength(1);
   });
 
@@ -381,7 +366,6 @@ describe("the daily sweep", () => {
     const left = await env.DB.prepare("SELECT uid FROM sessions WHERE uid IN (?, ?, ?)")
       .bind(old, recent, unpurged)
       .all<{ uid: string }>();
-    // A row marked as purged goes whatever its age; a live session's stays.
     expect(left.results.map((row) => row.uid)).toEqual([unpurged]);
     const starts = await env.DB.prepare("SELECT ip_hash FROM session_starts").all<{
       ip_hash: string;

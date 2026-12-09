@@ -16,14 +16,12 @@ function row(page: Page, name: string): Locator {
   return page.getByTestId("file-row").filter({ hasText: name });
 }
 
-/** The size an image has loaded at; zero until it has. */
 function loadedSize(image: Locator): Promise<readonly [width: number, height: number]> {
   return image.evaluate(
     (element: HTMLImageElement) => [element.naturalWidth, element.naturalHeight] as const,
   );
 }
 
-/** The colour in the middle of an image. */
 function colourOf(image: Locator): Promise<number[]> {
   return image.evaluate((element: HTMLImageElement) => {
     const canvas = document.createElement("canvas");
@@ -36,14 +34,12 @@ function colourOf(image: Locator): Promise<number[]> {
   });
 }
 
-/** Within what a JPEG does to a colour. */
 function expectColour(seen: number[], colour: Colour): void {
   for (const [index, value] of colour.entries()) {
     expect(Math.abs(seen[index]! - value), `${seen.join()} for ${colour.join()}`).toBeLessThan(8);
   }
 }
 
-/** The parts of files a page fetches from now on, by their place in the file. */
 function watchParts(page: Page): number[] {
   const parts: number[] = [];
   page.on("request", (request) => {
@@ -53,7 +49,6 @@ function watchParts(page: Page): number[] {
   return parts;
 }
 
-/** Opens a file of somebody else's in the viewer: the notice about such files comes first. */
 async function view(page: Page, name: string): Promise<Locator> {
   await page.getByRole("button", { name: `View ${name}` }).click();
   await page.getByRole("button", { name: "I understand" }).click();
@@ -62,7 +57,6 @@ async function view(page: Page, name: string): Promise<Locator> {
   return viewer;
 }
 
-/** Waits until the viewer's player plays, pressing its button where the browser waits for that. */
 async function plays(viewer: Locator, length: string): Promise<void> {
   const time = viewer.getByTestId("player-time");
   await expect(time).toContainText(` / ${length}`, { timeout: 30_000 });
@@ -94,7 +88,6 @@ test.describe("the pictures of a session's files", () => {
         makeFile("ghi-chu.txt", 2000, "text"),
       ],
     });
-    // Whoever sent them sees them too.
     await expect(sender.page.getByTestId("file-row").locator("img")).toHaveCount(3, {
       timeout: 30_000,
     });
@@ -108,12 +101,10 @@ test.describe("the pictures of a session's files", () => {
     await expect.poll(() => loadedSize(film)).toEqual([320, 180]);
     const contract = row(receiver.page, "hop-dong.pdf").locator("img");
     await expect.poll(async () => (await loadedSize(contract))[1]).toBe(320);
-    // Text has no picture: its kind is printed in its place.
     await expect(row(receiver.page, "ghi-chu.txt").locator("img")).toHaveCount(0);
     await expect(row(receiver.page, "ghi-chu.txt")).toContainText("TXT");
     expect(parts).toEqual([]);
 
-    // A version byte, then nothing but noise, of a size that tells little.
     expect(sealed).toHaveLength(3);
     for (const body of sealed) {
       expect(body[0]).toBe(1);
@@ -136,7 +127,6 @@ test.describe("a file shown in the page", () => {
     });
     await receiver.page.goto(link);
     await expect(receiver.page.getByTestId("file-row")).toHaveCount(3);
-    // Only what a browser can show is offered.
     await expect(receiver.page.getByRole("button", { name: "View ghi-chu.txt" })).toHaveCount(0);
 
     const viewer = await view(receiver.page, "bien.png");
@@ -150,7 +140,6 @@ test.describe("a file shown in the page", () => {
     await expect.poll(() => loadedSize(image), { timeout: 30_000 }).toEqual([600, 900]);
     expectColour(await colourOf(image), HILL);
 
-    // Back to the first, which is saved from there.
     await receiver.page.keyboard.press("ArrowLeft");
     await expect(viewer).toContainText("image 1 / 2");
     const started = receiver.page.waitForEvent("download");
@@ -162,7 +151,6 @@ test.describe("a file shown in the page", () => {
     await receiver.page.keyboard.press("Escape");
     await expect(viewer).toHaveCount(0);
 
-    // Its picture in the list opens it as well.
     await row(receiver.page, "doi-che.png").locator("img").click();
     await expect(viewer).toContainText("image 2 / 2");
     await receiver.page.keyboard.press("Escape");
@@ -170,7 +158,6 @@ test.describe("a file shown in the page", () => {
     expect(watch.outside).toEqual([]);
     expect(await watch.violations()).toEqual([]);
 
-    // On the device that sent it, it is not fetched at all.
     const parts = watchParts(sender.page);
     await sender.page.getByRole("button", { name: "View bien.png" }).click();
     const own = sender.page.getByTestId("viewer").locator("img");
@@ -209,14 +196,12 @@ test.describe("a file shown in the page", () => {
     await plays(viewer, "0:04");
     expect(await watch.violations()).toEqual([]);
 
-    // Over and over, so that it does not end before the test does.
     const video = viewer.frameLocator("iframe").locator("video");
     await video.evaluate((element: HTMLVideoElement) => {
       element.loop = true;
     });
     const player = viewer.getByTestId("player");
     await expect(player).toHaveAttribute("data-idle", "true", { timeout: 10_000 });
-    // A first touch brings them back and does nothing else.
     await player.tap();
     await expect(player).toHaveAttribute("data-idle", "false");
     await expect(player).toHaveAttribute("data-paused", "false");
@@ -229,7 +214,6 @@ test.describe("a file shown in the page", () => {
   test("plays a sound from any part of it, fetching no more than it plays", async ({ browser }) => {
     const sender = await newDevice(browser);
     const receiver = await newDevice(browser);
-    // Ten parts of 8 MiB, close to eight minutes.
     const bytes = 80 * MiB;
     const seconds = Math.floor((bytes - 44) / SOUND_BYTES_PER_SECOND);
     const length = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -241,18 +225,15 @@ test.describe("a file shown in the page", () => {
     await plays(viewer, length);
     expect(parts).toContain(0);
 
-    // There is nothing behind the controls to see: they stay.
     await receiver.page.waitForTimeout(3_500);
     await expect(viewer.getByTestId("player")).toHaveAttribute("data-idle", "false");
 
-    // A quarter into it.
     const time = viewer.getByTestId("player-time");
     const slider = viewer.getByRole("slider", { name: "Where it plays" });
     const { width, height } = (await slider.boundingBox())!;
     await slider.click({ position: { x: width / 4, y: height / 2 } });
     await expect(time).toHaveText(/^(1:5|2:0)\d \/ /);
 
-    // Its last five seconds, without the parts before them.
     await slider.press("End");
     await expect(time).toHaveText(`${length} / ${length}`);
     await slider.press("ArrowLeft");
@@ -281,7 +262,6 @@ test.describe("a file shown in the page", () => {
     await expect(frame.getByText("Page one")).toBeVisible({ timeout: 30_000 });
     await expect(viewer).toContainText("page 1 / 2");
 
-    // Nothing of the app is in reach there: it is another origin, with a policy of its own.
     const inside = receiver.page.frames().find((other) => other !== receiver.page.mainFrame())!;
     expect(new URL(inside.url()).origin).not.toBe(new URL(receiver.page.url()).origin);
     expect(await inside.evaluate(() => document.cookie + Object.keys(localStorage).join())).toBe(
@@ -300,7 +280,6 @@ test.describe("a file shown in the page", () => {
 
     await viewer.getByRole("button", { name: "Zoom in" }).click();
     await expect(viewer.getByRole("button", { name: "Fit the window" })).toHaveText("125%");
-    // Escape closes it, also while the frame has the keyboard.
     await frame.getByText("Page one").click();
     await receiver.page.keyboard.press("Escape");
     await expect(viewer).toHaveCount(0);

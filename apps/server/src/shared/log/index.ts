@@ -1,10 +1,3 @@
-/**
- * Structured logs: one JSON object per line, so Workers Logs can filter by
- * field. Never pass a ticket, an access token, a grant or anything derived
- * from a key. Name a session by its random id, not its code: logs are kept
- * for days, and an ended session leaves nothing that leads back to it. An
- * abuse report is the exception; it names the code it reports.
- */
 type Fields = Record<string, string | number | boolean | null | undefined>;
 
 function write(level: "info" | "warn" | "error", event: string, fields: Fields): void {

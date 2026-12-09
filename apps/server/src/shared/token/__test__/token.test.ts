@@ -74,7 +74,6 @@ describe("device tickets", () => {
   it("cannot be forged from the pieces of another token", async () => {
     const grant = await signGrant(KEY, claims);
     const [, payload, signature] = grant.split(".");
-    // A grant's signature must not pass as a ticket's, even over the same text.
     expect(await isTicketFor(KEY, "12345678", `t1.${payload}.${signature}`)).toBe(false);
     expect(await isTicketFor(KEY, "12345678", "t1..")).toBe(false);
     expect(await isTicketFor(KEY, "12345678", "")).toBe(false);

@@ -1,13 +1,12 @@
-import type { ConfigResponse } from "@onesend/shared/contract";
-import { routes } from "@onesend/shared/contract";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import type { ConfigResponse } from "../../src/shared/contract";
+import { routes } from "../../src/shared/contract";
 import { call, dataOf, setSetting } from "../helpers";
 
 const HOUR = 3_600_000;
 
-/** The eight bytes every PNG starts with, then some of an image. */
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2]);
 
 interface Row {
@@ -69,7 +68,6 @@ describe("the sponsor slot in the public configuration", () => {
   });
 
   it("offers no transfer for donations without a payment provider paid by transfer", async () => {
-    // The shared test setup sells with the simulated payment, which has no account.
     await setSetting("donation_memo", "UNG HO ONESEND");
     expect((await sponsorship()).donation).toBeNull();
   });
@@ -81,7 +79,6 @@ describe("the sponsor slot in the public configuration", () => {
     await setSetting("sponsor_contact", "https://onesend.test/sponsor");
     expect((await sponsorship()).contact).toBe("https://onesend.test/sponsor");
 
-    // Written by hand: a script address never reaches a page.
     await setSetting("sponsor_contact", "javascript:alert(1)");
     expect((await sponsorship()).contact).toBeNull();
   });
@@ -109,7 +106,6 @@ describe("the sponsor slot in the public configuration", () => {
 
   it("hides a row written by hand that the wire schema refuses", async () => {
     const now = Date.now();
-    // Passes the table's CHECK (it starts with https://) but is no address at all.
     await addSponsor({ id: "broken", url: "https://", from: now - HOUR, to: now + HOUR });
     expect((await sponsorship()).sponsor).toBeNull();
   });

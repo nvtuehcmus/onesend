@@ -6,13 +6,10 @@ import { expect, test } from "@playwright/test";
 import { createSession, download, makeFile, newDevice, sha256 } from "./helpers";
 
 const MiB = 1024 * 1024;
-/** Five chunks of 8 MiB. */
 const SIZE = 40 * MiB;
 const CHUNK_PUT = /\/api\/sessions\/\d+\/files\/[0-9a-f]+\/chunks\/(\d+)$/;
-/** The same last modified time for every file here, in whole seconds. */
 const MODIFIED = new Date("2026-11-20T08:00:00Z");
 
-/** The finished transfers of a page. */
 function done(page: Page) {
   return page.locator('[data-testid="transfer"][data-state="done"]');
 }
@@ -21,11 +18,6 @@ function chunkIndex(url: string): number {
   return Number(CHUNK_PUT.exec(new URL(url).pathname)?.[1] ?? -1);
 }
 
-/**
- * Lets the first two chunks of every upload through and fails the others,
- * until `release` is called: a reload meanwhile finds the upload half-sent.
- * `stored` is the set of chunks the server took.
- */
 async function letTwoChunksThrough(page: Page) {
   let holding = true;
   const stored = new Set<number>();
@@ -47,7 +39,6 @@ async function letTwoChunksThrough(page: Page) {
   };
 }
 
-/** The chunk indexes a page sends from now on. */
 function watchChunks(page: Page): number[] {
   const sent: number[] = [];
   page.on("request", (request) => {
@@ -58,7 +49,6 @@ function watchChunks(page: Page): number[] {
   return sent;
 }
 
-/** A file of `SIZE` random bytes, last modified at `MODIFIED`. */
 function fileOnDisk(name: string): string {
   const file = makeFile(name, SIZE, "random");
   utimesSync(file, MODIFIED, MODIFIED);
@@ -88,7 +78,6 @@ test.describe("an upload cut short by a reload", () => {
     await row.getByTestId("pick-again-input").setInputFiles(film);
     await expect(done(sender.page)).toHaveCount(1, { timeout: 90_000 });
     await expect(row).not.toContainText("Partly uploaded");
-    // The two chunks the server held were not sent again.
     expect([...new Set(sent)].sort()).toEqual([2, 3, 4]);
 
     const receiver = await newDevice(browser);
@@ -124,7 +113,6 @@ test.describe("an upload cut short by a reload", () => {
     expect(sent).toEqual([]);
     await expect(sender.page.getByTestId("transfer")).toHaveCount(0);
 
-    // The right file still finishes it.
     await row.getByTestId("pick-again-input").setInputFiles(film);
     await expect(done(sender.page)).toHaveCount(1, { timeout: 90_000 });
     expect([...new Set(sent)].sort()).toEqual([2, 3, 4]);
@@ -132,7 +120,6 @@ test.describe("an upload cut short by a reload", () => {
   });
 });
 
-/** Google Chrome where it installs by default. */
 function chromeInstalled(): boolean {
   const paths: Partial<Record<NodeJS.Platform, string>> = {
     darwin: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -143,20 +130,8 @@ function chromeInstalled(): boolean {
   return path !== undefined && existsSync(path);
 }
 
-/**
- * What the browser answers when the page asks to read a kept file again:
- * still allowed, as after a reload in the same tab; asked and given; asked
- * and refused.
- */
 type Permission = "kept" | "given" | "refused";
 
-/**
- * A device whose file picker hands out a file of the origin's private file
- * system, as Chrome's picker hands out a handle to the file picked, and
- * counts the times it is opened (`picks`) and the times the browser asks the
- * person for permission (`asked`). The file is written, and its SHA-256
- * returned, inside the page.
- */
 async function deviceWithPicker(
   browser: Browser,
   permission: Permission,
@@ -191,11 +166,6 @@ function counted(page: Page, what: "picks" | "asked"): Promise<number> {
   return page.evaluate((name) => (window as unknown as Record<string, number>)[name] ?? 0, what);
 }
 
-/**
- * Google Chrome itself, for what the page does only in Chrome and Edge: it
- * keeps no file handle in the Chromium Playwright brings, which crashes
- * reading one back.
- */
 const inChrome = test.extend<object, { chrome: Browser }>({
   chrome: [
     async ({ playwright }, use) => {
@@ -230,7 +200,6 @@ inChrome.describe("an upload whose file Chrome keeps a handle to, cut short by a
     }, SIZE);
   }
 
-  /** Sends the picked file until the server holds two chunks, then reloads the page. */
   async function cutShortThenReload(page: Page) {
     const gate = await letTwoChunksThrough(page);
     await page.getByRole("button", { name: "choose files" }).click();
@@ -253,7 +222,6 @@ inChrome.describe("an upload whose file Chrome keeps a handle to, cut short by a
       const { sent, row } = await cutShortThenReload(sender.page);
 
       await expect(row).toContainText("Press Resume and the rest will be sent");
-      // Nothing is read again, nor sent, before the tap.
       await sender.page.waitForTimeout(1_000);
       expect(sent).toEqual([]);
       await row.getByRole("button", { name: "Resume" }).click();
@@ -326,7 +294,6 @@ test.describe("an upload in a Chromium that may crash reading a kept handle back
     await sender.page.getByRole("button", { name: "choose files" }).click();
     await (await chooser).setFiles(film);
     await expect.poll(() => gate.stored.size, { timeout: 60_000 }).toBe(2);
-    // The page's own file input opened, not the picker that gives handles.
     expect(await counted(sender.page, "picks")).toBe(0);
 
     await sender.page.reload();

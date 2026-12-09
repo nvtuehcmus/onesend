@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Prepares a checkout for local development: writes apps/server/.dev.vars with
- * freshly generated secrets when the file does not exist yet. The file is
- * git-ignored; the values never leave this machine.
- *
- * Usage: npm run setup
- */
 import { randomBytes } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

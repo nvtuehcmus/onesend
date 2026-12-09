@@ -1,12 +1,7 @@
-import { ApiErrorCode } from "@onesend/shared/contract";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 
-/**
- * Errors, as in StepX. A failure is thrown as a `LogError`, and
- * `appErrorHandler` (handler.ts) turns it into the failure envelope. Its kind
- * says whose fault it is and gives the HTTP status; a code that needs a status
- * the kinds lack (400, 409, 413, 429…) names its own.
- */
+import { ApiErrorCode } from "../contract";
+
 export type LogErrorKind =
   "LOGIC" | "INTEGRATION" | "AUTHENTICATION" | "AUTHORISATION" | "INTERNAL" | "NOT_FOUND";
 
@@ -23,11 +18,8 @@ export class LogError extends Error {
   override readonly name: LogErrorKind;
   readonly status: ContentfulStatusCode;
   readonly code: string;
-  /** For the server's log only; never sent to the client. */
   readonly fields?: unknown;
-  /** Sent to the client when set: whether the same request may succeed later. */
   retryable?: boolean;
-  /** Sent to the client when set, and as `Retry-After`: seconds before it may. */
   retryAfter?: number;
 
   constructor(
@@ -51,7 +43,6 @@ interface CodeRule {
   message: string;
 }
 
-/** Every code of the API with its kind, status and message: one table, so a code never has two. */
 const RULES: Record<ApiErrorCode, CodeRule> = {
   [ApiErrorCode.badRequest]: {
     kind: "LOGIC",
@@ -177,7 +168,6 @@ const RULES: Record<ApiErrorCode, CodeRule> = {
   [ApiErrorCode.internal]: { kind: "INTERNAL", status: 500, message: "Internal Server Error" },
 };
 
-/** The `LogError` for one of the API's codes. */
 export function apiError(code: ApiErrorCode, fields?: unknown): LogError {
   const rule = RULES[code];
   const error = new LogError(rule.kind, code, rule.message, fields, rule.status);
@@ -186,15 +176,10 @@ export function apiError(code: ApiErrorCode, fields?: unknown): LogError {
   return error;
 }
 
-/** Ends the request with one of the API's codes. */
 export function fail(code: ApiErrorCode, fields?: unknown): never {
   throw apiError(code, fields);
 }
 
-/**
- * Ends the request with one of the API's codes, telling the client how long
- * to wait before the same request may succeed (in whole seconds, at least 1).
- */
 export function failRetryAfter(code: ApiErrorCode, waitMs: number): never {
   const error = apiError(code);
   error.retryable = true;

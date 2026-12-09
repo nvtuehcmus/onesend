@@ -1,15 +1,14 @@
-/** Thumbnails: a file's small sealed picture, which the server stores and serves without reading it. */
-import type { SessionObject } from "../../src/service/session.object";
-import { SESSION_CEILINGS } from "../../src/service/session.policy";
-import type { BlobStore } from "../../src/shared/provider/blob-store";
-import { blobKeys } from "../../src/shared/provider/blob-store";
-import type { NoticeEvent, SessionEvent } from "@onesend/shared/contract";
-import { GRANT_HEADER, routes } from "@onesend/shared/contract";
-import { MAX_SEALED_THUMB_BYTES, MIN_SEALED_THUMB_BYTES, toHex } from "@onesend/shared/protocol";
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { SessionObject } from "../../src/features/session/session.object";
+import { SESSION_CEILINGS } from "../../src/features/session/session.rules";
+import type { BlobStore } from "../../src/modules/storage";
+import { blobKeys } from "../../src/modules/storage";
+import type { NoticeEvent, SessionEvent } from "../../src/shared/contract";
+import { GRANT_HEADER, routes } from "../../src/shared/contract";
+import { MAX_SEALED_THUMB_BYTES, MIN_SEALED_THUMB_BYTES, toHex } from "../../src/shared/protocol";
 import type { TestFile, TestSession } from "../helpers";
 import {
   call,
@@ -26,7 +25,6 @@ import {
 } from "../helpers";
 import { drainPurges } from "../purges";
 
-/** A sealed thumbnail of two padding blocks, as it leaves a browser. The server only counts its bytes. */
 const SEALED = new Uint8Array(1 + 12 + 2 * 4096 + 16).map((_, index) => index & 0xff);
 
 const isChanged = (event: SessionEvent): event is NoticeEvent => event.type === "changed";
@@ -73,7 +71,6 @@ describe("a thumbnail", () => {
       false,
     ]);
 
-    // While the file itself is still on its way.
     await stream.quiet(isChanged);
     expect((await putThumb(session.code, file)).status).toBe(200);
     await stream.next(isChanged);
@@ -110,7 +107,6 @@ describe("a thumbnail", () => {
 
     const state = await view(session.code, member);
     expect(state.usage.downloads).toBe(0);
-    // Nor does it open the file: its chunks are still for those who download it.
     const chunk = await call("GET", routes.chunk(session.code, file.fileId, 0), { ticket: member });
     expect(chunk.status).toBe(404);
   });
@@ -127,7 +123,6 @@ describe("a thumbnail", () => {
       403,
       "GRANT_INVALID",
     );
-    // A ticket is no grant.
     await expectRefused(
       await call("PUT", path, { body: SEALED, ticket: session.owner }),
       403,
@@ -158,7 +153,6 @@ describe("a thumbnail", () => {
     await expectRefused(await call("GET", path), 401, "TICKET_INVALID");
     const stranger = await createSession();
     await expectRefused(await call("GET", path, { ticket: stranger.owner }), 401, "TICKET_INVALID");
-    // The grant it went up with opens nothing.
     await expectRefused(
       await call("GET", path, { headers: { [GRANT_HEADER]: file.grant } }),
       401,
@@ -221,7 +215,6 @@ describe("a thumbnail", () => {
       );
     });
     await expectRefused(await putThumb(session.code, second), 403, "LIMIT_BYTES");
-    // The file itself still arrives.
     expect((await putChunk(session.code, second, 0, second.chunks[0]!)).status).toBe(200);
   });
 });
@@ -279,7 +272,6 @@ describe("when the session changes", () => {
     expect(await storedKeys(blobKeys.session(uid))).toEqual([]);
   });
 
-  /** Stores a thumbnail in the session's object, with `meanwhile` while it is being written. */
   function interrupted(
     code: string,
     uid: string,

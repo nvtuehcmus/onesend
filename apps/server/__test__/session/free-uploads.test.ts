@@ -1,42 +1,33 @@
-/**
- * The free daily allowance: what sessions created without a key may upload in
- * a UTC day, all of them together and from one network (migration 0006).
- */
-import type { ConfigResponse } from "@onesend/shared/contract";
-import { routes } from "@onesend/shared/contract";
+import { createScheduledController } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { ConfigResponse } from "../../src/shared/contract";
+import { routes } from "../../src/shared/contract";
 import {
   CHUNK_OVERHEAD_BYTES,
   chunkCount,
   randomBytes,
   toBase64Url,
   toHex,
-} from "@onesend/shared/protocol";
-import { createScheduledController } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import { afterEach, describe, expect, it } from "vitest";
-
-import { CRON } from "../../src/job/cron";
+} from "../../src/shared/protocol";
+import { CRON } from "../../src/bootstrap/cron";
 import jobs from "../../src/jobs";
-
 import { call, CHUNK_SIZE, createSession, dataOf, errorCode, setSetting } from "../helpers";
 import { utcDay } from "../../src/shared/util/time";
 
 const TOTAL = "max_free_upload_bytes_per_day";
 const PER_NETWORK = "max_free_upload_bytes_per_network_per_day";
 
-// Storage is shared by the tests of this file: each test uses networks of its
-// own, and reads the day's total before it sets a ceiling on it.
 afterEach(async () => {
   await setSetting(TOTAL, 1024 ** 4);
   await setSetting(PER_NETWORK, 20 * 1024 ** 3);
 });
 
-/** What a file of `size` bytes counts: its size plus the overhead of every chunk. */
 function counted(size: number): number {
   return size + chunkCount(size, CHUNK_SIZE) * CHUNK_OVERHEAD_BYTES;
 }
 
-/** Declares a file of `size` bytes in a session, as a request from the network `ip`. */
 function declareFrom(
   ip: string,
   session: { code: string; owner: string },
@@ -55,7 +46,6 @@ function declareFrom(
   });
 }
 
-/** What all free sessions have counted today. */
 async function totalToday(): Promise<number> {
   const row = await env.DB.prepare("SELECT bytes FROM free_uploads WHERE day = ? AND scope = '*'")
     .bind(utcDay(Date.now()))
@@ -74,7 +64,6 @@ describe("the free daily allowance", () => {
     const third = await declareFrom(home, session, 100_000);
     expect(third.status).toBe(429);
     expect(await errorCode(third)).toBe("LIMIT_FREE_NETWORK");
-    // Another network still has its own share, in the same session.
     expect((await declareFrom("203.0.113.11", session, 100_000)).status).toBe(201);
   });
 
@@ -84,7 +73,6 @@ describe("the free daily allowance", () => {
     const ip = "203.0.113.20";
     expect((await declareFrom(ip, session, 200_000)).status).toBe(201);
     expect((await declareFrom(ip, session, 100_000)).status).toBe(429);
-    // The refused file took nothing, so a smaller one still fits.
     expect((await declareFrom(ip, session, 40_000)).status).toBe(201);
   });
 
@@ -97,7 +85,6 @@ describe("the free daily allowance", () => {
     const refused = await declareFrom("203.0.113.31", two, 100_000);
     expect(refused.status).toBe(429);
     expect(await errorCode(refused)).toBe("LIMIT_FREE_DAILY");
-    // What is left of the total still takes a smaller file.
     expect((await declareFrom("203.0.113.31", two, 50_000)).status).toBe(201);
   });
 

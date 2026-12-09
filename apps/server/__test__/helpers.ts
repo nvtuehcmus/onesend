@@ -1,7 +1,5 @@
-/**
- * Shared by the endpoint suites: a tiny client that calls the Worker through
- * its real `fetch` handler, and builders for sessions and files.
- */
+import { env, exports } from "cloudflare:workers";
+
 import type {
   CreateSessionResponse,
   DeclareFileRequest,
@@ -10,15 +8,15 @@ import type {
   SessionEvent,
   SessionView,
   StreamMessage,
-} from "@onesend/shared/contract";
+} from "../src/shared/contract";
 import {
   EVENTS_SUBPROTOCOL,
   GRANT_HEADER,
   PASS_HEADER,
   routes,
   slotToWire,
-} from "@onesend/shared/contract";
-import type { Argon2id, Bytes } from "@onesend/shared/protocol";
+} from "../src/shared/contract";
+import type { Argon2id, Bytes } from "../src/shared/protocol";
 import {
   CHUNK_OVERHEAD_BYTES,
   chunkCount,
@@ -33,8 +31,7 @@ import {
   toBase64Url,
   toHex,
   concat,
-} from "@onesend/shared/protocol";
-import { env, exports } from "cloudflare:workers";
+} from "../src/shared/protocol";
 
 const ORIGIN = "https://onesend.test";
 
@@ -42,7 +39,6 @@ export interface CallOptions {
   ticket?: string;
   json?: unknown;
   body?: Uint8Array;
-  /** A body without a known length, as a request with chunked transfer encoding would have. */
   stream?: ReadableStream<Uint8Array>;
   headers?: Record<string, string>;
 }
@@ -63,7 +59,6 @@ export function call(method: string, path: string, options: CallOptions = {}): P
   return exports.default.fetch(new Request(`${ORIGIN}${path}`, { method, headers, body }));
 }
 
-/** The `data` of a successful answer, out of its envelope; throws when the answer is a refusal. */
 export async function dataOf<T = unknown>(response: Response): Promise<T> {
   const body = await response.json<{ success: boolean; data?: T; error?: unknown }>();
   if (!body.success) {
@@ -72,24 +67,19 @@ export async function dataOf<T = unknown>(response: Response): Promise<T> {
   return body.data as T;
 }
 
-/** The error code of a refusal, out of its envelope. */
 export async function errorCode(response: Response): Promise<string> {
   const body = await response.json<{ success: boolean; error?: { code: string } }>();
   if (body.success || !body.error) throw new Error(`expected a refusal, got ${response.status}`);
   return body.error.code;
 }
 
-/** One connection to an event stream (a session's, or P2P mode's), with a queue of what arrived. */
 export interface Stream {
   send: (message: StreamMessage | string) => void;
-  /** The next event that passes `test`; events before it are dropped. Rejects after `ms`. */
   next: <T extends SessionEvent>(
     test: (event: SessionEvent) => event is T,
     ms?: number,
   ) => Promise<T>;
-  /** Resolves true if no event passing `test` arrives within `ms`. */
   quiet: (test: (event: SessionEvent) => boolean, ms?: number) => Promise<boolean>;
-  /** The code the server closed the stream with, waiting up to `ms`; null if it stays open. */
   closedBy: (ms?: number) => Promise<number | null>;
   close: () => void;
 }
@@ -106,7 +96,6 @@ export async function openStream(code: string, ticket: string): Promise<Stream> 
   return streamOf(response);
 }
 
-/** The stream the server opened with `response`. */
 export function streamOf(response: Response): Stream {
   if (response.status !== 101) throw new Error(`the stream did not open: ${response.status}`);
   const socket = response.webSocket!;
@@ -162,10 +151,6 @@ export function streamOf(response: Response): Stream {
   };
 }
 
-/**
- * Stand-in for Argon2id. The server never runs the key derivation, so API
- * tests only need something deterministic of the right length.
- */
 export const fakeArgon2id: Argon2id = async (input) => {
   const half = await sha256(concat(input.password, input.salt));
   return concat(half, await sha256(half));
@@ -175,33 +160,19 @@ let nextAddress = 1;
 
 export interface TestSession {
   code: string;
-  /** The creator's ticket (owner role). */
   owner: string;
   created: CreateSessionResponse;
-  /** What a visitor must present to enter. Null for an open session: the code is enough. */
   accessToken: string | null;
   sessionKeyBytes: Bytes;
 }
 
-/**
- * Creates a session through the API. With a password it is a password
- * session; with `open` it is what the web app makes without one (the code
- * alone opens it); otherwise a link session, which needs a secret and so
- * suits the tests of wrong attempts.
- */
 export async function createSession(
   options: {
     password?: string;
     open?: boolean;
     burnAfterDownloads?: number | null;
-    /**
-     * Whether members may add files and edit the Text. The suites default to
-     * true, since most of them exercise what members do; the product's
-     * default (false) is tested on its own.
-     */
     membersEdit?: boolean;
     ip?: string;
-    /** A plan key's device token: the session is created with the key. */
     passToken?: string;
   } = {},
 ): Promise<TestSession> {
@@ -223,8 +194,6 @@ export async function createSession(
   let passHeader: Record<string, string> = {};
   if (options.passToken) passHeader = { [PASS_HEADER]: options.passToken };
   const response = await call("POST", routes.sessions(), {
-    // Each test session comes from its own address unless a test says otherwise,
-    // so the per-address daily cap never couples unrelated tests.
     headers: {
       "cf-connecting-ip": options.ip ?? `198.51.100.${nextAddress++ % 250}`,
       ...passHeader,
@@ -250,7 +219,6 @@ export async function createSession(
   };
 }
 
-/** Enters a session as a new device and returns its ticket. */
 export async function join(session: TestSession): Promise<string> {
   let body = {};
   if (session.accessToken !== null) body = { accessToken: session.accessToken };
@@ -273,11 +241,9 @@ export interface TestFile {
   fileId: string;
   declaration: DeclareFileRequest;
   grant: string;
-  /** Sealed chunks as they would leave a browser (random bytes of the right sizes). */
   chunks: Uint8Array[];
 }
 
-/** Declares a file of `size` plaintext bytes and prepares stand-in sealed chunks for it. */
 export async function declareFile(code: string, ticket: string, size: number): Promise<TestFile> {
   const fileId = toHex(randomBytes(16));
   const chunks = chunkCount(size, CHUNK_SIZE);
@@ -286,7 +252,6 @@ export async function declareFile(code: string, ticket: string, size: number): P
     chunkSize: CHUNK_SIZE,
     chunks,
     size,
-    // The server stores sealed metadata without reading it.
     meta: toBase64Url(randomBytes(285)),
   };
   const response = await call("POST", routes.files(code), { ticket, json: declaration });
@@ -316,7 +281,6 @@ export function putChunk(
   });
 }
 
-/** Uploads every chunk of a declared file. */
 export async function uploadAll(code: string, file: TestFile): Promise<void> {
   for (const [index, chunk] of file.chunks.entries()) {
     const response = await putChunk(code, file, index, chunk);
@@ -326,7 +290,6 @@ export async function uploadAll(code: string, file: TestFile): Promise<void> {
   }
 }
 
-/** Keys currently stored under a prefix of the blob bucket. */
 export async function storedKeys(prefix: string): Promise<string[]> {
   const listing = await env.BLOBS.list({ prefix });
   return listing.objects.map((object) => object.key);
@@ -352,7 +315,6 @@ export async function setPlan(column: string, value: number): Promise<void> {
   await env.DB.prepare(`UPDATE plans SET ${column} = ? WHERE id = 'free'`).bind(value).run();
 }
 
-/** Fills large buffers quickly; `crypto.getRandomValues` is limited to 64 KiB per call. */
 function pseudoRandom(length: number): Uint8Array {
   const out = new Uint8Array(length);
   const seed = randomBytes(Math.min(length, 4096));

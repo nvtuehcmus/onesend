@@ -1,11 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-/**
- * The public pages (the start page, the guides and the policies) are rendered
- * at build time, in Vietnamese at the bare address and in English under /en,
- * so search engines and link previews read them without running the app
- * (src/prerender.tsx).
- */
 test.describe("what search engines and link previews see", () => {
   test("each public page arrives as HTML in its own language, naming its versions", async ({
     request,
@@ -46,7 +40,6 @@ test.describe("what search engines and link previews see", () => {
       expect(html, path).toContain('rel="canonical"');
       expect(html, path).toContain('hreflang="x-default"');
       expect(html, path).toContain(`${image}" />`);
-      // The start page and the guides describe themselves in structured data; the policies do not.
       expect(html.includes('<script type="application/ld+json">'), path).toBe(
         !path.includes("/policy/"),
       );
@@ -65,7 +58,6 @@ test.describe("what search engines and link previews see", () => {
     expect(robots).toContain("Disallow: /s/");
     expect(robots).toMatch(/Sitemap: https?:\/\/\S+\/sitemap\.xml/);
     const sitemap = await (await request.get("/sitemap.xml")).text();
-    // The start page, P2P mode, five guides and three policies, in two languages.
     expect(sitemap.match(/<loc>/g)).toHaveLength(20);
     expect(sitemap).toMatch(/<loc>https?:\/\/\S+\/en\/send-large-files<\/loc>\n\s+<lastmod>/);
   });
@@ -84,7 +76,6 @@ test.describe("the prerendered pages in the browser", () => {
     await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("lang", "vi");
     await expect(page.getByRole("button", { name: "Gửi", exact: true })).toBeVisible();
-    // Once the app runs, its configuration fills in what the HTML could not know.
     await expect(page.getByTestId("free-limits")).toBeVisible();
 
     await page.getByRole("button", { name: "EN", exact: true }).click();
@@ -116,7 +107,6 @@ test.describe("the prerendered pages in the browser", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Send large files: 2 GB free, up to 2 TB when you need it",
     );
-    // The language switch keeps the guide, at its address in the other language.
     await page.getByRole("button", { name: "VI", exact: true }).click();
     await expect(page).toHaveURL(/\/gui-file-dung-luong-lon$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -128,6 +118,21 @@ test.describe("the prerendered pages in the browser", () => {
     expect(problems).toEqual([]);
   });
 
+  test("say so when another page's script does not come, and load again when asked", async ({
+    page,
+  }) => {
+    await page.goto("/en");
+    await expect(page.getByTestId("free-limits")).toBeVisible();
+    await page.route("**/assets/PolicyPage-*.js", (route) => route.abort());
+    await page.getByRole("link", { name: "Terms" }).click();
+    await expect(page.getByText("The connection was lost.")).toBeVisible();
+
+    await page.unroute("**/assets/PolicyPage-*.js");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
+    await expect(page.getByText("The connection was lost.")).toHaveCount(0);
+  });
+
   test("follow the language a visitor chose, from the address of the other one", async ({
     page,
   }) => {
@@ -135,7 +140,6 @@ test.describe("the prerendered pages in the browser", () => {
     await page.getByRole("button", { name: "VI", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
 
-    // A link to the English page, opened later: the visitor reads it in Vietnamese.
     await page.goto("/en/policy/privacy");
     await expect(page).toHaveURL(/\/policy\/privacy$/);
     await expect(page.getByRole("heading", { name: "Chính sách quyền riêng tư" })).toBeVisible();

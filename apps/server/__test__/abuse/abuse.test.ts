@@ -1,8 +1,8 @@
-import { routes } from "@onesend/shared/contract";
-import { randomBytes, toBase64Url } from "@onesend/shared/protocol";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
+import { routes } from "../../src/shared/contract";
+import { randomBytes, toBase64Url } from "../../src/shared/protocol";
 import { call, createSession, sessionUid } from "../helpers";
 
 async function reportsFor(code: string) {
@@ -64,7 +64,6 @@ describe("abuse reports", () => {
     expect(unknown.status).toBe(200);
     expect((await reportsFor("98765432"))[0]).toMatchObject({ session_uid: null, verified: 0 });
 
-    // A wrong token in a report is not a wrong attempt at entering the session.
     for (let i = 0; i < 6; i++) {
       await call("POST", routes.reports(), {
         headers: { "cf-connecting-ip": `203.0.113.${60 + i}` },
@@ -78,7 +77,6 @@ describe("abuse reports", () => {
   });
 
   it("reject a report that names no reason or a malformed code", async () => {
-    // JSON that does not match the contract: 422 VALIDATION_FAILED, as in StepX.
     expect((await call("POST", routes.reports(), { json: { code: "12345678" } })).status).toBe(422);
     expect(
       (await call("POST", routes.reports(), { json: { code: "1234", reason: "other" } })).status,

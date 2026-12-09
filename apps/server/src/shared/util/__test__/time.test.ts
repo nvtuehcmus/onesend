@@ -16,7 +16,6 @@ describe("time helpers", () => {
   it("write the UTC date a sponsor view is counted on", () => {
     expect(viewDay(Date.UTC(2026, 11, 1, 0, 0, 0))).toBe("2026-12-01");
     expect(viewDay(Date.UTC(2026, 11, 1, 23, 59, 59, 999))).toBe("2026-12-01");
-    // Seven in the morning in Vietnam is still the previous day in UTC.
     expect(viewDay(Date.parse("2026-12-02T06:59:59+07:00"))).toBe("2026-12-01");
   });
 });

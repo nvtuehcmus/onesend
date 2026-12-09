@@ -1,23 +1,17 @@
-import type { ConfigResponse } from "@onesend/shared/contract";
-import { ApiErrorCode, routes } from "@onesend/shared/contract";
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { app } from "../../src/app";
-import { CLEARANCE_COOKIE } from "../../src/middleware/clearance";
+import type { ConfigResponse } from "../../src/shared/contract";
+import { ApiErrorCode, routes } from "../../src/shared/contract";
+import { app } from "../../src/bootstrap/app";
+import { CLEARANCE_COOKIE } from "../../src/shared/middleware/clearance";
 import { networkOf } from "../../src/shared/util/network";
 import { hashIp, signClearance } from "../../src/shared/token";
 import { dataOf, errorCode } from "../helpers";
 
-/**
- * The deployed instance runs with the bot check on, while the shared test
- * setup runs without it. These tests call the app with the setting turned on.
- * Turnstile itself is stood in for where a test needs its answer.
- */
 const PAGE = "https://check.onesend.test/";
-const withCheck: Env = Object.assign(Object.create(env) as Env, {
+const withCheck: Env = Object.assign({}, env, {
   BOT_CHECK: "turnstile",
-  // Cloudflare's published test keys.
   TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
   TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
   BOT_CHECK_PAGE: PAGE,
@@ -56,12 +50,10 @@ async function errorOf(response: Response): Promise<string> {
   return errorCode(response);
 }
 
-/** A clearance as the API issues it to a caller at `address`. */
 async function clearance(expiresAt: number, address = ADDRESS, key = env.SIGNING_KEY) {
   return signClearance(key, expiresAt, await hashIp(env.IP_HASH_KEY, networkOf(address)));
 }
 
-/** Every route that needs a passed bot check. */
 const GUARDED = [routes.sessions(), routes.join("12345678"), routes.reports(), routes.orders()];
 
 describe("bot-check gate, turned on", () => {
@@ -87,9 +79,6 @@ describe("bot-check gate, turned on", () => {
 
   it.each(GUARDED)("lets %s through with a valid cookie", async (path) => {
     const response = await send("POST", path, { cookie: await clearance(Date.now() + 60_000) });
-    // Past the gate, the route answers for itself. The empty object does not
-    // match its contract, except for `join`, where it asks to enter an open
-    // session: the code has none.
     if (path === routes.join("12345678")) {
       expect(response.status).toBe(401);
       expect(await errorOf(response)).toBe(ApiErrorCode.accessDenied);
@@ -125,20 +114,23 @@ describe("bot-check gate, turned on", () => {
 
     const passed = await send("POST", routes.clearance(), { body });
     expect(passed.status).toBe(200);
-    const cookie = /onesend_clearance=([^;]+)/.exec(passed.headers.get("set-cookie") ?? "")?.[1];
+    const set = passed.headers.get("set-cookie") ?? "";
+    const cookie = /^__Host-onesend_clearance=([^;]+)/.exec(set)?.[1];
     expect(cookie).toBeTruthy();
-    // Past the gate: the route itself refuses the empty object.
+    for (const rule of ["Path=/", "HttpOnly", "Secure", "SameSite=Strict"]) {
+      expect(set.split("; ")).toContain(rule);
+    }
+    expect(set).not.toMatch(/Domain=/i);
     const after = await send("POST", routes.sessions(), { cookie: cookie! });
     expect(await errorOf(after)).toBe(ApiErrorCode.validationFailed);
 
-    // The same widget used on another site produces tokens that name that site.
     const elsewhere = await send("POST", routes.clearance(), { body });
     expect(await errorOf(elsewhere)).toBe(ApiErrorCode.clearanceRequired);
   });
 
   it("fails closed when the secret key or the check page is missing", async () => {
     for (const missing of [{ TURNSTILE_SECRET_KEY: "" }, { BOT_CHECK_PAGE: "" }]) {
-      const broken: Env = Object.assign(Object.create(withCheck) as Env, missing);
+      const broken: Env = Object.assign({}, withCheck, missing);
       const response = await app.fetch(
         new Request(`https://onesend.test${routes.sessions()}`, { method: "POST", body: "{}" }),
         broken,

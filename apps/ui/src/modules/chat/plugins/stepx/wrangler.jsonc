@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../../../../../node_modules/wrangler/config-schema.json",
+  "name": "onesend-chat",
+  "account_id": "7231528991135d3f851b79f6cc083d80",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+
+  "routes": [{ "pattern": "chat.onesend.click", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+
+  "assets": {
+    "directory": "../../../../../dist-frames/chat",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
+
+  "vars": {
+    "APP_ORIGIN": "https://onesend.click",
+    "STEPX_SCRIPT": "https://widget.stepx.vn/chatbot-widget.iife.js",
+    "STEPX_API": "https://chat.api.stepx.vn",
+    "STEPX_AGENT": "cmxd3zvpm000208l8zsad56cx",
+    "STEPX_CHANNEL": "cmxd4236n003508l8ldg5ru5y"
+  }
+}

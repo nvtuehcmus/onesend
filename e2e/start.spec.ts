@@ -28,17 +28,14 @@ test.describe("the start page", () => {
     await expect(steps.locator('[aria-current="step"]')).toContainText("Press Send");
     await page.getByRole("button", { name: "Remove chon-nham.txt" }).click();
     await expect(chosen).toHaveCount(1);
-    // Files chosen later join those chosen before.
     await page.getByTestId("file-input").setInputFiles([makeFile("hop-dong.txt", 2000, "text")]);
     await expect(chosen).toHaveText([/bao-gia\.txt/, /hop-dong\.txt/]);
 
     await typeText(page, "Hẹn 9 giờ");
-    // The files stay in sight beside the text, and the text beside the files.
     await expect(chosen).toHaveCount(2);
     await page.getByRole("tab", { name: "File", exact: true }).click();
     await expect(page.getByTestId("chosen-text")).toContainText("Hẹn 9 giờ");
 
-    // Nothing has been sent so far.
     await expect(page).toHaveURL(/\/en$/);
     await sendButton(page).click();
     await expect(page).toHaveURL(/\/s\/[1-9][0-9]{7}$/, { timeout: 60_000 });
@@ -61,7 +58,6 @@ test.describe("the start page", () => {
     const { context, page } = await newDevice(browser);
     await page.goto("/en");
     await expect(page.getByTestId("free-limits")).toContainText("2 GB a session");
-    // A file that takes no room on the disk.
     const film = tmpPath("phim-dai.bin");
     writeFileSync(film, "");
     truncateSync(film, 3 * 1024 ** 3);
@@ -72,7 +68,6 @@ test.describe("the start page", () => {
     await expect(alert).toContainText("That is more than this session can hold (2 GB).");
     await expect(sendButton(page)).toBeDisabled();
 
-    // The plan that holds more is one press away.
     await alert.getByRole("button", { name: "Upgrade" }).click();
     await expect(page.locator("dialog[open]").getByTestId("benefits")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -94,7 +89,6 @@ test.describe("the start page", () => {
     await expect(password).toBeVisible();
     await expect(page.getByLabel("Let others edit")).toBeVisible();
 
-    // One of them at a time, or neither.
     await password.check();
     await link.check();
     await expect(password).not.toBeChecked();
@@ -143,7 +137,6 @@ test.describe("the start page", () => {
     await page.getByRole("button", { name: "Receive", exact: true }).click();
     await expect(page.getByRole("alert")).toHaveText("A session code has 8 digits.");
 
-    // With the keyboard: one stop for both tabs, and the arrows between them.
     await receive.focus();
     await page.keyboard.press("ArrowLeft");
     await expect(send).toBeFocused();

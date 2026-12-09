@@ -7,35 +7,23 @@
   "compatibility_flags": ["nodejs_compat"],
   "upload_source_maps": true,
 
-  // Served only on its own domain. The workers.dev address and per-version
-  // preview addresses are turned off, so no second origin serves the app.
   "routes": [{ "pattern": "onesend.click", "custom_domain": true }],
   "workers_dev": false,
   "preview_urls": false,
 
-  // Only what the code logs itself is kept; src/shared/log/index.ts says what may go
-  // there. The platform's own per-request records and traces are off: they
-  // would keep each request's address and headers, among them the device
-  // ticket a stream connection carries in Sec-WebSocket-Protocol.
   "observability": {
     "enabled": true,
     "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
     "traces": { "enabled": false }
   },
 
-  // The web app is served by this Worker, so pages, API and chunks share one
-  // origin. Only /api/* runs Worker code; everything else is a static file or
-  // falls back to index.html.
   "assets": {
-    "directory": "../web/dist",
+    "directory": "../ui/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
 
-  // One object per session code: its state, limits, devices and file ledger.
-  // One for the whole site: the visit counter under every page. One per
-  // network with devices in P2P mode: where they find each other.
   "durable_objects": {
     "bindings": [
       { "name": "SESSIONS", "class_name": "SessionObject" },
@@ -49,79 +37,42 @@
     "P2pObject": { "type": "durable-object", "storage": "sqlite" }
   },
 
-  // Sealed chunks, sealed metadata and key slots. Keep this bucket private:
-  // no public domain, no cache in front of it, no bucket lock, no replication.
-  // Deleting an object must be final.
   "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "onesend-blobs" }],
 
-  // Plans, settings, the session directory and abuse reports. To deploy your
-  // own instance, put the id that `wrangler d1 create onesend` prints here.
-  // Local runs keep their own database, named by preview_database_id.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "onesend",
       "database_id": "f60f16e5-25de-474b-951f-47b4335b4180",
       "preview_database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "src/shared/database/migrations"
+      "migrations_dir": "src/modules/database/migrations"
     }
   ],
 
-  // Coarse per-minute limits for anonymous requests. Counted per Cloudflare
-  // location, so they are approximate; exact limits live in the session object.
-  // A namespace id is shared by every Worker of the account that uses it, so
-  // these must not be used by any other Worker there.
   "ratelimits": [
     { "name": "RL_CREATE", "namespace_id": "6101", "simple": { "limit": 10, "period": 60 } },
     { "name": "RL_ACCESS", "namespace_id": "6102", "simple": { "limit": 60, "period": 60 } },
     { "name": "RL_REPORT", "namespace_id": "6103", "simple": { "limit": 5, "period": 60 } },
     { "name": "RL_READ", "namespace_id": "6104", "simple": { "limit": 120, "period": 60 } },
-    { "name": "RL_LIVE", "namespace_id": "6105", "simple": { "limit": 30, "period": 60 } }
+    { "name": "RL_LIVE", "namespace_id": "6105", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RL_WRITE", "namespace_id": "6106", "simple": { "limit": 6000, "period": 60 } }
   ],
 
-  // Every deletion of stored blobs goes through a queue, so that none is
-  // lost: the session objects send there what an ended session or a deleted
-  // file stored. The queue's consumer, its retry settings and the scheduled
-  // sweeps belong to the jobs Worker (wrangler.jobs.jsonc), not to this one.
   "queues": {
     "producers": [{ "binding": "PURGE", "queue": "onesend-purge" }]
   },
 
-  // No cron here: the sweeps run in the jobs Worker. The empty list makes a
-  // deploy remove the crons that earlier versions of this Worker ran.
   "triggers": {
     "crons": []
   },
 
   "vars": {
-    // "turnstile" or "none". With "turnstile", also set TURNSTILE_SITE_KEY here
-    // and the TURNSTILE_SECRET_KEY secret. The widget runs on BOT_CHECK_PAGE,
-    // the check Worker (apps/check) on an origin of its own, never on this one.
     "BOT_CHECK": "turnstile",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGkom_cV_pv-ydBy",
     "BOT_CHECK_PAGE": "https://check.onesend.click/",
-    // "cloudflare" or "none".
     "RATE_LIMIT": "cloudflare",
-    // How the paid plan is paid for. "none": the plan and its prices are shown
-    // but nothing is sold. "simulated": orders are confirmed without money, and
-    // only on a local address; `npm run dev` turns it on. "sepay": a bank
-    // transfer by VietQR, which SePay reports to /api/payments/sepay; also set
-    // the three SEPAY_* secrets below.
     "PAYMENT": "sepay",
-    // With "sepay": the receiving bank's six-digit BIN (970422 is MB) and its
-    // name as buyers know it. The account itself is a secret, so that it is
-    // not published with the code.
     "SEPAY_BANK_BIN": "970422",
     "SEPAY_BANK_NAME": "MBBank"
   }
-
-  // Secrets (set with `wrangler secret put`, or in .dev.vars for local runs):
-  //   SIGNING_KEY            signs upload grants, device tickets and clearance cookies
-  //   IP_HASH_KEY            keys the one-way hash applied to client addresses
-  //   TURNSTILE_SECRET_KEY   only when BOT_CHECK is "turnstile"
-  //   SEPAY_ACCOUNT_NUMBER   only when PAYMENT is "sepay": the account buyers transfer to
-  //   SEPAY_ACCOUNT_NAME     only when PAYMENT is "sepay": its holder's name, as the bank shows it
-  //   SEPAY_WEBHOOK_SECRET   only when PAYMENT is "sepay": the SePay webhook's HMAC key
-  //   STEPX_CALLBACK_URL     only when keys are sold in the chat: the StepX callback key's address
-  //   STEPX_CALLBACK_SECRET  only when keys are sold in the chat: the StepX callback key's secret
 }

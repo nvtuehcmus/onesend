@@ -4,17 +4,11 @@ import { crc32, deflateSync } from "node:zlib";
 
 import { tmpPath } from "./helpers";
 
-/**
- * Files a browser can show, written for the tests that look at them. Each
- * function returns the file's path.
- */
 
 export type Colour = readonly [red: number, green: number, blue: number];
 
-/** A video of four seconds without sound, 320 pixels wide. */
 export const CLIP = path.join(import.meta.dirname, "fixtures", "clip.mp4");
 
-/** A picture of one colour. */
 export function makeImage(name: string, width: number, height: number, colour: Colour): string {
   const part = (type: string, data: Buffer): Buffer => {
     const length = Buffer.alloc(4);
@@ -27,7 +21,6 @@ export function makeImage(name: string, width: number, height: number, colour: C
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
-  // Eight bits each of red, green and blue.
   header.set([8, 2], 8);
   const row = Buffer.concat([Buffer.alloc(1), ...Array<Buffer>(width).fill(Buffer.from(colour))]);
   const target = tmpPath(name);
@@ -43,17 +36,14 @@ export function makeImage(name: string, width: number, height: number, colour: C
   return target;
 }
 
-/** Bytes of a second of sound, as `makeSound` writes it. */
 export const SOUND_BYTES_PER_SECOND = 44_100 * 4;
 
-/** Silence, as a WAV file of `bytes` bytes. */
 export function makeSound(name: string, bytes: number): string {
   const sound = Buffer.alloc(bytes);
   sound.write("RIFF", 0, "latin1");
   sound.writeUInt32LE(bytes - 8, 4);
   sound.write("WAVEfmt ", 8, "latin1");
   sound.writeUInt32LE(16, 16);
-  // Uncompressed, two channels, 44.1 kHz, 16 bits.
   sound.writeUInt16LE(1, 20);
   sound.writeUInt16LE(2, 22);
   sound.writeUInt32LE(44_100, 24);
@@ -67,7 +57,6 @@ export function makeSound(name: string, bytes: number): string {
   return target;
 }
 
-/** A PDF with each of `lines` on a page of its own. Letters of the Latin alphabet only. */
 export function makePdf(name: string, lines: readonly string[]): string {
   const pages = lines.map((_, index) => `${4 + 2 * index} 0 R`);
   const objects = [

@@ -3,10 +3,6 @@ import { expect, test } from "@playwright/test";
 
 import { createSession, download, makeFile, newDevice, sha256 } from "./helpers";
 
-/**
- * Puts the caret at the start or the end of a note. Keyboard shortcuts for
- * that differ between systems (Ctrl+Home is not one on macOS).
- */
 async function caretAt(note: Locator, where: "start" | "end"): Promise<void> {
   await note.focus();
   await note.evaluate((element: HTMLTextAreaElement, end) => {
@@ -21,8 +17,6 @@ test.describe("devices on the same network", () => {
     browser,
     baseURL,
   }) => {
-    // Firefox gathers no network address at all for a page on "localhost"
-    // (it treats it as a local app); the same server at 127.0.0.1 is fine.
     const lanBase = baseURL!.replace("//localhost:", "//127.0.0.1:");
     const sender = await newDevice(browser, { baseURL: lanBase });
     const receiver = await newDevice(browser, { baseURL: lanBase });
@@ -35,7 +29,6 @@ test.describe("devices on the same network", () => {
       if (path.includes("/chunks/")) fromServer.push(path);
     });
     await receiver.page.goto(link);
-    // Nobody picks anything: the two find each other, and the sender offers its copy.
     const row = receiver.page.getByTestId("file-row").filter({ hasText: "anh-ky-nghi.bin" });
     await expect(row).toHaveAttribute("data-nearby", "true", { timeout: 30_000 });
 
@@ -61,8 +54,6 @@ test.describe("the shared note", () => {
         if (body) sent.push(body);
       }
     });
-    // The text sent from the start page is the session's text.
-    // The sender lets the others change the text.
     const { link } = await createSession(owner.page, {
       text: "Địa chỉ: 12 Nguyễn",
       membersEdit: true,
@@ -82,12 +73,10 @@ test.describe("the shared note", () => {
     await guest.page.keyboard.type(", Q.1");
     await expect(ownerNote).toHaveValue("Địa chỉ: 12 Nguyễn Huệ, Q.1");
 
-    // A device that opens the session later reads the note from the server.
     const late = await newDevice(browser);
     await late.page.goto(link);
     await expect(late.page.getByTestId("note-text")).toHaveValue("Địa chỉ: 12 Nguyễn Huệ, Q.1");
 
-    // What the server was sent is sealed: the text is not in it.
     expect(sent.length).toBeGreaterThan(0);
     for (const body of sent) expect(body.toString("utf8")).not.toContain("Nguy");
 

@@ -1,8 +1,12 @@
-import { blobKeys } from "../../src/shared/provider/blob-store";
+import { env } from "cloudflare:workers";
+import { describe, expect, it, vi } from "vitest";
+
+import { EntryMisses, SessionDirectory } from "../../src/features/session/session.repository";
+import { blobKeys } from "../../src/modules/storage";
 import { hashIp } from "../../src/shared/token";
 import { networkOf } from "../../src/shared/util/network";
-import type { AccessInfoResponse, ConfigResponse, JoinResponse } from "@onesend/shared/contract";
-import { routes, slotToWire } from "@onesend/shared/contract";
+import type { AccessInfoResponse, ConfigResponse, JoinResponse } from "../../src/shared/contract";
+import { routes, slotToWire } from "../../src/shared/contract";
 import {
   createOpenSlot,
   deriveOpenKek,
@@ -13,10 +17,7 @@ import {
   randomBytes,
   toBase64Url,
   unwrapSessionKey,
-} from "@onesend/shared/protocol";
-import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
-
+} from "../../src/shared/protocol";
 import {
   call,
   createSession,
@@ -30,7 +31,6 @@ import {
 
 const wrongToken = () => toBase64Url(randomBytes(32));
 
-/** A code other than `code`, for a session that does not exist. */
 function codeOtherThan(code: string): string {
   if (code === "99999999") return "99999998";
   return "99999999";
@@ -44,7 +44,6 @@ describe("public configuration", () => {
     const config = await dataOf<ConfigResponse>(response);
     expect(config.botCheck).toEqual({ provider: "none", siteKey: null, page: null });
     expect(config.ttlSeconds).toBe(3 * 3_600);
-    // A plan is its space and its lifetime: no count of devices, files or downloads.
     expect(config.limits).toEqual({ maxSessionBytes: 2 * 1024 ** 3 });
   });
 });
@@ -128,7 +127,6 @@ describe("creating a session", () => {
         },
       });
       expect(third.status).toBe(429);
-      // Sessions that ended, and left nothing in the directory, still count.
       await env.DB.prepare("DELETE FROM sessions").run();
       const fourth = await call("POST", routes.sessions(), {
         headers: { "cf-connecting-ip": ip },
@@ -142,9 +140,7 @@ describe("creating a session", () => {
         },
       });
       expect(fourth.status).toBe(429);
-      // Its own code: waiting a minute, as RATE_LIMITED would tell, does not help.
       expect(await errorCode(third)).toBe("LIMIT_SESSIONS_DAILY");
-      // Another address is not affected.
       await createSession({ ip: "203.0.113.10" });
     } finally {
       await setSetting("max_sessions_per_ip_per_day", 50);
@@ -189,7 +185,6 @@ describe("entering a session", () => {
       const code = String(90_000_000 + index * 7919);
       const first = await dataOf<AccessInfoResponse>(await call("GET", routes.access(code)));
       const again = await dataOf<AccessInfoResponse>(await call("GET", routes.access(code)));
-      // Stable for a code, and shaped exactly like a real answer of its kind.
       expect(again).toEqual(first);
       kinds[first.kind]++;
       if (first.kind === "open") expect(first).toEqual(realOpen);
@@ -198,9 +193,6 @@ describe("entering a session", () => {
         expect({ ...first.kdf, salt: "" }).toEqual({ ...realPassword.kdf, salt: "" });
       }
     }
-    // Most sessions are open (quick, the default), and so are most made-up
-    // answers; the two advanced ways each get a share, so neither answer
-    // singles out a live session.
     expect(kinds.open).toBeGreaterThan(kinds.password + kinds.link);
     expect(kinds.password).toBeGreaterThan(0);
     expect(kinds.link).toBeGreaterThan(0);
@@ -221,7 +213,6 @@ describe("entering a session", () => {
       json: { accessToken: wrongToken() },
     });
     expect(noSession.status).toBe(wrongSecret.status);
-    // The same refusal; only the envelope's `meta` (request id, time) differs.
     const errorPart = async (response: Response) =>
       (await response.json<{ error: unknown }>()).error;
     expect(await errorPart(noSession)).toEqual(await errorPart(wrongSecret));
@@ -244,7 +235,6 @@ describe("entering a session", () => {
     expect(right.status).toBe(401);
     expect(await errorCode(right)).toBe("ACCESS_DENIED");
 
-    // The owner sees what happened and can reopen entry.
     const state = await view(session.code, session.owner);
     expect(state.attempts).toEqual({ failed: 3, blocked: true });
     expect(
@@ -284,7 +274,6 @@ describe("entering a session", () => {
   });
 
   it("lets any number of devices in", async () => {
-    // The older limit column is no longer read: setting it changes nothing.
     await setPlan("max_devices", 2);
     try {
       const session = await createSession();
@@ -362,7 +351,6 @@ describe("a session without a password", () => {
 });
 
 describe("guessing codes", () => {
-  /** Runs `test` with a smaller hourly allowance of failed entries, then puts it back. */
   async function withMissAllowance(allowance: number, test: () => Promise<void>): Promise<void> {
     await setSetting("max_entry_misses_per_ip_per_hour", allowance);
     try {
@@ -372,7 +360,6 @@ describe("guessing codes", () => {
     }
   }
 
-  /** Runs `test` with a shorter burst of failed entries that blocks a network, then puts it back. */
   async function withBurst(misses: number, test: () => Promise<void>): Promise<void> {
     await setSetting("entry_burst_misses", misses);
     try {
@@ -382,7 +369,6 @@ describe("guessing codes", () => {
     }
   }
 
-  /** The error of a refusal, with how long it says to wait. */
   async function refusalOf(response: Response): Promise<{ code: string; retryAfter?: number }> {
     const body = await response.json<{ error: { code: string; retryAfter?: number } }>();
     return body.error;
@@ -394,12 +380,12 @@ describe("guessing codes", () => {
       const open = await createSession({ open: true });
       const unknown = codeOtherThan(open.code);
 
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 2; i++) {
         const miss = await call("POST", routes.join(unknown), { headers: guesser, json: {} });
         expect(miss.status).toBe(401);
       }
-      // Over the allowance, even a live code is refused to that network, until
-      // its oldest failure is an hour old...
+      const last = await call("POST", routes.join(unknown), { headers: guesser, json: {} });
+      expect(last.status).toBe(429);
       const blocked = await call("POST", routes.join(open.code), { headers: guesser, json: {} });
       expect(blocked.status).toBe(429);
       const refusal = await refusalOf(blocked);
@@ -407,7 +393,6 @@ describe("guessing codes", () => {
       expect(refusal.retryAfter).toBeGreaterThan(3_590);
       expect(refusal.retryAfter).toBeLessThanOrEqual(3_600);
       expect(blocked.headers.get("retry-after")).toBe(String(refusal.retryAfter));
-      // ...and only to that network.
       const other = await call("POST", routes.join(open.code), {
         headers: { "cf-connecting-ip": "203.0.113.78" },
         json: {},
@@ -422,19 +407,16 @@ describe("guessing codes", () => {
       const open = await createSession({ open: true });
       const unknown = codeOtherThan(open.code);
 
-      for (let i = 0; i < 3; i++) {
+      for (const status of [401, 401, 429]) {
         const miss = await call("POST", routes.join(unknown), { headers: guesser, json: {} });
-        expect(miss.status).toBe(401);
+        expect(miss.status).toBe(status);
       }
-      // Well under the hourly allowance, the burst alone blocks the network,
-      // for the right code as well...
       const blocked = await call("POST", routes.join(open.code), { headers: guesser, json: {} });
       expect(blocked.status).toBe(429);
       const refusal = await refusalOf(blocked);
       expect(refusal.code).toBe("ENTRY_BLOCKED");
       expect(refusal.retryAfter).toBeGreaterThan(3_590);
       expect(refusal.retryAfter).toBeLessThanOrEqual(3_600);
-      // ...and only that network.
       const other = await call("POST", routes.join(open.code), {
         headers: { "cf-connecting-ip": "203.0.113.81" },
         json: {},
@@ -472,13 +454,36 @@ describe("guessing codes", () => {
       expect(await missesOf()).toBe(2);
       expect((await blockOf())?.until).toBe(block?.until);
 
-      // An hour later the block is over, and the right code gets in.
       await env.DB.prepare("UPDATE entry_blocks SET until = ? WHERE ip_hash = ?")
         .bind(Date.now() - 1, network)
         .run();
       const after = await call("POST", routes.join(open.code), { headers: guesser, json: {} });
       expect(after.status).toBe(200);
     });
+  });
+
+  it("gains nothing from guessing all at once: right or wrong, the answer is the block the others led to", async () => {
+    const address = "203.0.113.84";
+    const network = await hashIp(env.IP_HASH_KEY, networkOf(address));
+    const open = await createSession({ open: true });
+    const findLive = vi.spyOn(SessionDirectory.prototype, "findLive");
+    try {
+      for (const code of [open.code, codeOtherThan(open.code)]) {
+        await env.DB.prepare("DELETE FROM entry_blocks").run();
+        findLive.mockImplementationOnce(async function (this: SessionDirectory, asked) {
+          await new EntryMisses(env.DB).block(network, Date.now() + 60_000);
+          return this.findLive(asked);
+        });
+        const answer = await call("POST", routes.join(code), {
+          headers: { "cf-connecting-ip": address },
+          json: {},
+        });
+        expect(answer.status).toBe(429);
+        expect((await refusalOf(answer)).code).toBe("ENTRY_BLOCKED");
+      }
+    } finally {
+      findLive.mockRestore();
+    }
   });
 
   it("counts wrong secrets as well as unknown codes, but not what a session refuses for itself", async () => {
@@ -548,7 +553,6 @@ describe("the owner's switch", () => {
     expect(await errorCode(refused)).toBe("SESSION_LOCKED");
     expect((await view(session.code, session.owner)).state).toBe("locked");
 
-    // A correct token is recognised, but entry stays closed while locked.
     const late = await call("POST", routes.join(session.code), {
       json: { accessToken: session.accessToken },
     });

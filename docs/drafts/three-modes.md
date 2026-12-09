@@ -34,7 +34,7 @@ A session is entered in one of three ways, and the person who sends chooses whic
 
 **Changes.**
 
-- **Start page** (`apps/web/src/features/home/SendForm.tsx`): sending with neither box ticked under "Tuỳ chọn" creates a quick session, as sending without a password does now.
+- **Start page** (`apps/ui/src/features/home/SendForm.tsx`): sending with neither box ticked under "Tuỳ chọn" creates a quick session, as sending without a password does now.
 - **Words**: none on the start page (owner, 07/12/2026).
 - Nothing in the protocol, the server or the way a device enters.
 
@@ -65,7 +65,7 @@ A session is entered in one of three ways, and the person who sends chooses whic
 **Changes.**
 
 - **Start page** (`SendForm.tsx`): the third choice under "Tuỳ chọn". Under it: "Chỉ ai có liên kết hoặc quét mã QR mới vào được, không cần mật khẩu." / "Only someone with the link or its QR code can enter, with no password." (shortened by the owner, 07/12/2026)
-- **Creating** (`apps/web/src/transfer/session.ts`): `CreateOptions` gets `mode: "open" | "password" | "link"` instead of "a password or not" (`SessionMode`, where only `password` carries the password), and `createSession` switches on it with three cases. For `link` it calls `createLinkSlot` (`packages/shared/src/protocol/slot.ts`), which no code outside the tests calls today, and keeps the secret in the handle's `linkSecret`, where `createSession` writes `null` today. The create event's `with_password` becomes `mode`.
+- **Creating** (`apps/ui/src/modules/transfer/core/session.ts`): `CreateOptions` gets `mode: "open" | "password" | "link"` instead of "a password or not" (`SessionMode`, where only `password` carries the password), and `createSession` switches on it with three cases. For `link` it calls `createLinkSlot` (`apps/server/src/shared/protocol/slot.ts`), which no code outside the tests calls today, and keeps the secret in the handle's `linkSecret`, where `createSession` writes `null` today. The create event's `with_password` becomes `mode`.
 - **Share box**: nothing new. For a session with a link secret it already shows the link with the secret (`buildShareLink`, `SessionView.tsx`), its QR code and `share.linkHelp`: "Ai có liên kết này đều vào được. Phần sau dấu # là khoá; nó không bao giờ tới máy chủ."
 - **Words**: `share.openHelp` ends today with "Muốn chỉ người biết mật khẩu mới vào được thì tạo phiên có mật khẩu." / "To keep a session to the people who know a password, create it with one."; it names both advanced ways instead: "Muốn onesend không đọc được thì tạo phiên có mật khẩu hoặc mã hoá đầu cuối." / "To keep a session out of onesend's reach, create it with a password or end to end."
 - **Decoys** (`decoyKind`, `apps/server/src/shared/token/index.ts`): an unused code answers `open` 8 times in 10 and `password` otherwise, so a `link` answer would single out a live end-to-end session. `link` gets a share too, for example 8, 1 and 1.
@@ -85,7 +85,7 @@ The code keeps its wire names; only the page uses the people's names. The code a
 
 - **Protocol**: nothing to add. The link slot has its tests and vectors (`slot.test.ts`, `vectors.test.ts`, `interop.test.ts`).
 - **Server**: `decoyKind` answers `link` for its share of unused codes, stable for a code; creating a link session is accepted.
-- **Web** (`apps/web/src/transfer/__test__/`): `createSession` with `mode: "link"` returns a handle with `linkSecret`, and the share link carries it after `#k=`.
+- **Web** (`apps/ui/src/modules/transfer/__test__/`): `createSession` with `mode: "link"` returns a handle with `linkSecret`, and the share link carries it after `#k=`.
 - **Browser** (`e2e/`): the sender creates an end-to-end session and sends a file; a second context opens the link and downloads it byte for byte; its address bar no longer shows the secret; typing the code alone shows `enter.linkOnly`; the stored slot holds no secret.
 - **Before release**: a phone scans the QR code; the link is sent through Zalo, Messenger, Telegram and email and still opens, since some apps rewrite links and the part after `#` must survive.
 

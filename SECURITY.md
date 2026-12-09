@@ -12,9 +12,9 @@ Include what you found, how to reproduce it, and what an attacker could do with 
 
 ## What is in scope
 
-- The protocol: key derivation, chunk sealing, sealed metadata, key slots (`packages/shared/src/protocol`, described in `docs/PROTOCOL.md`).
+- The protocol: key derivation, chunk sealing, sealed metadata, key slots (`apps/server/src/shared/protocol`, described in `docs/PROTOCOL.md`).
 - The API and the session object: access control, limits, lockout, deletion (`apps/server`).
-- The web app: anything that leaks a key, a password, a link secret or plaintext, or that lets one session reach another (`apps/web`).
+- The web app: anything that leaks a key, a password, a link secret or plaintext, or that lets one session reach another (`apps/ui`).
 - The claims in `docs/THREAT-MODEL.md`. If the software does not do what that document says, that is a finding.
 
 ## What is out of scope

@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 
 import { createSession, newDevice, watchRequests } from "./helpers";
 
-// Added by scripts/e2e-server.mjs through the sponsor script.
 const SPONSOR_URL = "https://sponsor.example/?utm_source=onesend";
 
 test.describe("the sponsor slot", () => {
@@ -18,7 +17,6 @@ test.describe("the sponsor slot", () => {
     await expect(imprint).toContainText("Postage paid");
     await expect(imprint).toContainText("Sponsored");
     await expect(imprint).toContainText("Free sessions are paid for by Bưu Thiếp Co.");
-    // The link goes straight to the sponsor, in a tab that knows nothing of this one.
     await expect(imprint).toHaveAttribute("href", SPONSOR_URL);
     await expect(imprint).toHaveAttribute("target", "_blank");
     await expect(imprint).toHaveAttribute("rel", "sponsored noopener noreferrer");
@@ -33,7 +31,6 @@ test.describe("the sponsor slot", () => {
     await expect(imprint).toContainText("Phiên miễn phí do Bưu Thiếp Co. trả cước");
     await sender.page.getByRole("button", { name: "EN", exact: true }).click();
 
-    // A recipient lands on the session page, the one that holds the key: the slot is there too.
     const { link } = await createSession(sender.page, { text: "Xin chào" });
     const receiver = await newDevice(browser);
     const receiverWatch = await watchRequests(receiver.page);
@@ -45,7 +42,6 @@ test.describe("the sponsor slot", () => {
       .poll(() => theirs.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth))
       .toBe(320);
 
-    // Nothing was fetched from the sponsor or anyone else, and the policy blocked nothing.
     expect(senderWatch.outside).toEqual([]);
     expect(receiverWatch.outside).toEqual([]);
     expect(await senderWatch.violations()).toEqual([]);

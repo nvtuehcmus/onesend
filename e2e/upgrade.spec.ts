@@ -3,11 +3,6 @@ import { expect, test } from "@playwright/test";
 
 import { newDevice, typeText } from "./helpers";
 
-/**
- * Buys the plan on the start page with the simulated payment and returns the
- * key it shows. `choose` sets the dials first; without it the dialog's own
- * choice is bought (a week, 100 GB).
- */
 async function buyKey(page: Page, choose?: (dialog: Locator) => Promise<void>): Promise<string> {
   await page.goto("/en");
   await page.getByTestId("upgrade-button").click();
@@ -21,7 +16,6 @@ async function buyKey(page: Page, choose?: (dialog: Locator) => Promise<void>): 
   return key;
 }
 
-/** Opens the key form on the start page and submits the key. */
 async function enterKey(page: Page, key: string): Promise<void> {
   await page.goto("/en");
   await page.getByTestId("upgrade-button").click();
@@ -42,11 +36,8 @@ test.describe("the paid plan", () => {
     const benefits = buyer.page.locator("dialog[open]").getByTestId("benefits");
     await expect(benefits).toContainText("100 GB for the key");
     await expect(benefits).toContainText("2 GB a session");
-    // A plan is its space, its lifetime and the free daily allowance it lifts,
-    // plus the key's devices: no counts of files or downloads.
     await expect(benefits.locator("tbody tr")).toHaveCount(4);
     await expect(benefits).not.toContainText("Downloads");
-    // Two dials, days and space; the price follows them. It opens on a week of 100 GB.
     const dialog = buyer.page.locator("dialog[open]");
     const price = dialog.getByTestId("plus-price");
     const days = dialog.getByLabel("Keep files for");
@@ -66,7 +57,6 @@ test.describe("the paid plan", () => {
     const key = await buyKey(buyer.page);
     expect(key).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){4}$/);
     await expect(buyer.page.getByTestId("upgrade-button")).toContainText("Plus");
-    // A Plus device pays its own postage: no sponsor slot.
     await expect(buyer.page.getByTestId("sponsor")).toHaveCount(0);
 
     await typeText(buyer.page, "Plus");
@@ -94,7 +84,6 @@ test.describe("the paid plan", () => {
     await enterKey(fourth!.page, key);
     const dialog = fourth!.page.locator("dialog[open]");
     await expect(dialog.getByRole("heading", { name: "The key is on 3 devices" })).toBeVisible();
-    // The oldest device is listed first: the one that bought the key.
     await dialog
       .getByTestId("pass-devices")
       .getByRole("button", { name: "Sign out" })
@@ -102,7 +91,6 @@ test.describe("the paid plan", () => {
       .click();
     await expect(dialog.getByTestId("pass-devices")).toContainText("this device");
 
-    // The device that was signed out finds out the next time it looks.
     await first!.page.reload();
     await expect(first!.page.getByTestId("upgrade-button")).toContainText("Upgrade");
     await expect(first!.page.getByTestId("sponsor")).toBeVisible();

@@ -1,7 +1,7 @@
-import { routes, slotToWire } from "@onesend/shared/contract";
-import { createOpenSlot, generateSessionKeyBytes } from "@onesend/shared/protocol";
 import { describe, expect, it } from "vitest";
 
+import { routes, slotToWire } from "../../src/shared/contract";
+import { createOpenSlot, generateSessionKeyBytes } from "../../src/shared/protocol";
 import {
   call,
   createSession,
@@ -13,7 +13,6 @@ import {
   view,
 } from "../helpers";
 
-/** Stand-in for a sealed note message: the server never opens one, so only the size matters. */
 const NOTE_ENTRY = new Uint8Array(1 + 12 + 256 + 16).fill(7);
 
 function writeNote(code: string, ticket: string): Promise<Response> {
@@ -22,7 +21,6 @@ function writeNote(code: string, ticket: string): Promise<Response> {
 
 describe("what the devices that enter may change", () => {
   it("is nothing by default: they download and read only", async () => {
-    // A request without the choice, as an older page sends it.
     const slot = await createOpenSlot(generateSessionKeyBytes());
     const response = await call("POST", routes.sessions(), {
       headers: { "cf-connecting-ip": "198.51.100.251" },
@@ -38,7 +36,6 @@ describe("what the devices that enter may change", () => {
     const member = await join(session);
     expect((await view(session.code, member)).membersEdit).toBe(false);
 
-    // The owner adds a file and writes; the member can download it and read.
     const file = await declareFile(session.code, session.owner, 100);
     await uploadAll(session.code, file);
     expect((await writeNote(session.code, session.owner)).status).toBe(201);
@@ -46,7 +43,6 @@ describe("what the devices that enter may change", () => {
     expect((await call("POST", download, { ticket: member })).status).toBe(200);
     expect((await call("GET", routes.note(session.code), { ticket: member })).status).toBe(200);
 
-    // The member can add no file, delete none, and not write.
     const declared = await call("POST", routes.files(session.code), {
       ticket: member,
       json: { ...file.declaration, fileId: "ab".repeat(16) },

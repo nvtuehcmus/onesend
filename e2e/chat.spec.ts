@@ -4,10 +4,8 @@ import { expect, test } from "@playwright/test";
 import { CHAT_PORT } from "../playwright.config";
 import { createSession, makeFile, newDevice, watchRequests } from "./helpers";
 
-/** The chat's own origin. */
 const CHAT = `http://localhost:${CHAT_PORT}`;
 
-/** Stands in for the chat's page, which is StepX's to fill: it says what that page says to the app (apps/web/src/chat/protocol.ts). */
 const PAGE = `<!doctype html>
 <p>Hello from the chat</p>
 <button type="button">Leave</button>
@@ -18,7 +16,6 @@ const PAGE = `<!doctype html>
   tell("onesend-chat-opened");
 </script>`;
 
-/** Answers with that page, once it is time, and lists what it was asked for. */
 async function standIn(context: BrowserContext, when?: Promise<void>): Promise<string[]> {
   const asked: string[] = [];
   await context.route(`${CHAT}/**`, async (route) => {
@@ -45,7 +42,6 @@ test.describe("the puppy in the corner", () => {
     await expect(said.filter({ hasText: /\w/ }).first()).toBeVisible();
     expect(asked).toEqual([]);
 
-    // Pressed, it shows the chat's own page, and from then on the chat speaks for it.
     await dog.click();
     const chat = page.getByRole("dialog", { name: "Chat with Cún Nâu" });
     const inside = chat.frameLocator("iframe");
@@ -55,7 +51,6 @@ test.describe("the puppy in the corner", () => {
     await expect(said).toHaveCount(0);
     expect(asked).toEqual(["/"]);
 
-    // Closed from within, once it has grown to its size, the chat goes back into the puppy, and the keyboard with it.
     await chat.evaluate((panel) =>
       Promise.all(panel.getAnimations().map((growing) => growing.finished)),
     );
@@ -64,7 +59,6 @@ test.describe("the puppy in the corner", () => {
     await expect(dog).toBeFocused();
     await expect(dog).toHaveAttribute("aria-expanded", "false");
 
-    // Opened again it is the same page, where the conversation was left.
     await dog.click();
     await expect(inside.getByText("Hello from the chat")).toBeVisible();
     await dog.click();
@@ -120,7 +114,6 @@ test.describe("the puppy in the corner", () => {
     const { context, page } = await newDevice(browser);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await createSession(page, { text: "Good morning" });
-    // A file that does not get through can be gone on with, or left.
     await page.route("**/chunks/*", (route) => route.abort("failed"));
     await page.getByTestId("file-input").setInputFiles([makeFile("bao-gia.txt", 1500, "text")]);
     const buttons = page.locator(".ws-moving button");
@@ -162,7 +155,6 @@ test.describe("the puppy in the corner", () => {
       [844, 390],
     ] as const) {
       await page.setViewportSize({ width, height });
-      // The two meet where the page ends.
       const foot = await page.locator("footer").evaluate(
         (footer, sits) => {
           scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
@@ -183,7 +175,6 @@ test.describe("the puppy in the corner", () => {
         },
         (await dog.boundingBox())!,
       );
-      // No more room under what it says than over it: none is kept free for the dog.
       expect(foot.under, `at ${width} × ${height}`).toBeLessThanOrEqual(foot.over);
       expect(foot.covered, `at ${width} × ${height}`).toEqual([]);
     }
@@ -208,10 +199,6 @@ test.describe("the puppy in the corner", () => {
   });
 });
 
-/**
- * Stands in for StepX's script: a chat in a shadow root, drawn anew each time
- * it is opened, in which Cún Nâu answers whoever wants to pay with a pay link.
- */
 function stepx(app: string): string {
   return `window.initChatbotWidget = () => {
     const widget = document.body.appendChild(document.createElement("div"));
@@ -243,7 +230,6 @@ function stepx(app: string): string {
   };`;
 }
 
-/** Opens the chat's own page, as its Worker serves it (apps/chat). */
 async function openChat(context: BrowserContext, page: Page, app: string) {
   await context.route("https://stepx.example/chat.js", (route) =>
     route.fulfill({ contentType: "text/javascript", body: stepx(app) }),
@@ -252,7 +238,6 @@ async function openChat(context: BrowserContext, page: Page, app: string) {
   await page.getByTestId("chat-dog").click();
   const panel = page.getByRole("dialog", { name: "Chat with Cún Nâu" });
   const chat = panel.frameLocator("iframe");
-  // It grows to its size as it opens: a press before then would miss.
   await expect(chat.getByRole("button", { name: "Leave" })).toBeVisible();
   await panel.evaluate((opened) =>
     Promise.all(opened.getAnimations().map((growing) => growing.finished)),
@@ -260,7 +245,6 @@ async function openChat(context: BrowserContext, page: Page, app: string) {
   return { panel, chat, pay: chat.frameLocator("iframe") };
 }
 
-/** Presses a button until what it leads to is there: in Chromium a press misses a frame that is just being made taller. */
 async function press(button: Locator, next: Locator): Promise<void> {
   await expect(async () => {
     if (!(await next.isVisible())) await button.click({ timeout: 1_000 });
@@ -268,7 +252,6 @@ async function press(button: Locator, next: Locator): Promise<void> {
   }).toPass();
 }
 
-/** The payments here are simulated, with no bank account to give to: this is one. */
 async function takeGifts(context: BrowserContext): Promise<void> {
   await context.route("**/api/config", async (route) => {
     const response = await route.fetch();
@@ -292,7 +275,6 @@ test.describe("paying in the chat", () => {
     baseURL,
   }) => {
     const { context, page } = await newDevice(browser);
-    // Without a window, Chromium lets no page copy anything unless told to.
     if (browserName === "chromium") await context.grantPermissions(["clipboard-write"]);
     const watch = await watchRequests(page);
     const { panel, chat, pay } = await openChat(context, page, baseURL!);
@@ -307,7 +289,6 @@ test.describe("paying in the chat", () => {
     const key = pay.getByTestId("pass-key");
     await press(confirm, key);
 
-    // The key is there to copy, and the plan is on in the page around the chat. No tab was opened.
     await expect(key).toHaveText(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){4}$/);
     await press(
       pay.getByRole("button", { name: "Copy" }),
@@ -316,7 +297,6 @@ test.describe("paying in the chat", () => {
     await expect(page.getByTestId("upgrade-button")).toContainText("Plus");
     expect(context.pages()).toHaveLength(1);
 
-    // Opened again, the chat has the plan that was bought where it was bought.
     await chat.getByRole("button", { name: "Leave" }).click();
     await expect(panel).toBeHidden();
     await page.getByTestId("chat-dog").click();
@@ -338,10 +318,8 @@ test.describe("paying in the chat", () => {
     await expect(pay.getByRole("heading")).toHaveText("Give Cún Nâu a spoon of kibble");
     await expect(pay.getByTestId("pay-memo")).toHaveText("NUOI CUN NAU SX7K2M9QH4");
     await expect(chat.locator("iframe")).toHaveCount(1);
-    // The chat shows the whole of it.
     await expect(chat.locator("iframe")).toBeInViewport({ ratio: 1 });
 
-    // The link leads to it as well, in a tab of its own.
     const opened = context.waitForEvent("page");
     await chat.getByRole("link", { name: "Here you go" }).last().click();
     const tab = await opened;
@@ -356,7 +334,6 @@ test.describe("paying in the chat", () => {
     const { chat, pay } = await openChat(context, page, baseURL!);
     await chat.getByRole("button", { name: "Buy Plus" }).click();
 
-    // What was said last is in sight, down to its end, and nothing of it is cut off.
     await expect(pay.getByRole("button", { name: "Buy · ₫72,000" })).toBeInViewport({ ratio: 1 });
     const cut = await pay.locator(".sheet").evaluate((sheet) => ({
       below: document.documentElement.scrollHeight - window.innerHeight,

@@ -1,11 +1,10 @@
-import type { ConfigResponse } from "@onesend/shared/contract";
-import { routes } from "@onesend/shared/contract";
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
+import type { ConfigResponse } from "../../src/shared/contract";
+import { routes } from "../../src/shared/contract";
 import { call, dataOf } from "../helpers";
 
-/** The public configuration, as Cloudflare's edge would pass a request from `country`. */
 async function configFrom(country: string): Promise<ConfigResponse> {
   const request = new Request(`https://onesend.test${routes.config()}`, {
     cf: { country } as IncomingRequestCfProperties,

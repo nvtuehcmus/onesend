@@ -1,56 +1,22 @@
 #!/usr/bin/env node
-/**
- * Structure gate. The layering of this repository is part of its security
- * story (the protocol depends on nothing, vendors are named in one file,
- * SQL lives in repositories), so it is checked on every lint run instead of
- * being left to review.
- *
- * Rules:
- *   T1  a test file (`*.test.ts`, `*.test.tsx`, `*.spec.ts`) sits in a `__test__/` folder or in `e2e/`
- *   L1  apps/server/src keeps its layers: middleware/, controller/ and job/ (the ways in),
- *       service/, repository/, shared/, and the entry files (index.ts, jobs.ts, app.ts,
- *       env.ts) at its top
- *   L2  a controller or a middleware builds no response itself: it answers through
- *       shared/response, or refuses by throwing
- *   L3  a repository imports no code of a service, middleware, controller or job; a service
- *       none of a middleware, controller or job; a middleware none of a controller or job; a
- *       controller none of a job; a job none of a middleware or controller
- *   U1  helpers of one layer sit in its util/ and only that layer uses them; helpers the
- *       layers share sit in shared/
- *   P1  the protocol (packages/shared/src/protocol) imports nothing but its own files
- *   P2  the contract (packages/shared/src/contract) imports only zod and the protocol
- *   A1  only shared/provider/wiring.ts imports a vendor's file
- *   A2  a vendor's file imports its module's contract and nothing else of the server
- *   A3  a module's contract imports nothing of the server
- *   A4  outside shared/provider, the server imports a provider module's entry (index.ts) only
- *   S1  SQL is written only in apps/server/src/repository/
- *   S2  a `*.policy.ts` is pure: no storage, no providers, no framework, no runtime module
- *   C1  the cron expressions in wrangler.jobs.jsonc are exactly those src/job/cron.ts handles,
- *       and the app Worker (wrangler.jsonc) runs no cron and consumes no queue
- *
- * No dependencies; runs in well under a second.
- * Usage: node scripts/check-structure.mjs
- * Exit: 0 clean, 1 findings.
- */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const SCAN = ["apps", "packages", "e2e", "scripts"];
-const SKIP = new Set(["node_modules", "dist", ".wrangler", ".turbo", ".tmp", "coverage"]);
+const SCAN = ["apps", "e2e", "scripts"];
+const SKIP = /^(?:node_modules|dist|dist-.*|\.wrangler|\.turbo|\.tmp|coverage)$/;
 
 function* walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
-      if (!SKIP.has(entry.name)) yield* walk(join(dir, entry.name));
+      if (!SKIP.test(entry.name)) yield* walk(join(dir, entry.name));
     } else if (/\.(?:[cm]?ts|tsx|[cm]?js)$/.test(entry.name) && !entry.name.endsWith(".d.ts")) {
       yield join(dir, entry.name);
     }
   }
 }
 
-/** Module specifiers a file imports, statically or dynamically. */
 function importsOf(text) {
   const found = [];
   const pattern = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
@@ -58,12 +24,17 @@ function importsOf(text) {
   return found;
 }
 
-/** What a file imports for its running code: `import type` statements are left out. */
 function valueImportsOf(text) {
   return importsOf(text.replace(/\bimport\s+type\s[^;]*;/g, ""));
 }
 
-/** Source text without comments, so a rule never fires on documentation. */
+function targetsOf(path, specifiers) {
+  return specifiers
+    .filter((specifier) => specifier.startsWith("."))
+    .map((specifier) => join(path, "..", specifier).split(sep).join("/"))
+    .map((target) => target.replace(/(?:\/index)?(?:\.tsx?)?$/, ""));
+}
+
 function withoutComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 }
@@ -75,9 +46,9 @@ for (const root of SCAN) {
     const text = readFileSync(file, "utf8");
     files.push({
       path,
-      text,
       imports: importsOf(text),
-      valueImports: valueImportsOf(text),
+      targets: targetsOf(path, importsOf(text)),
+      valueTargets: targetsOf(path, valueImportsOf(text)),
       code: withoutComments(text),
     });
   }
@@ -85,184 +56,171 @@ for (const root of SCAN) {
 
 const findings = [];
 const report = (rule, path, message) => findings.push({ rule, path, message });
-const isTest = (path) => /\.(?:test|spec)\.[cm]?tsx?$/.test(path);
-const inTestFolder = (path) => path.includes("/__test__/");
 
-for (const file of files) {
-  const { path, imports, valueImports, code } = file;
+const FOLDERS = ["config", "modules", "shared", "features", "bootstrap"];
 
-  if (isTest(path) && !inTestFolder(path) && !path.startsWith("e2e/")) {
-    report("T1", path, "test files belong in a `__test__/` folder beside the code they test");
+function placeOf(path) {
+  const match = /^(apps\/(?:server|ui)\/src)\/([^/]+)/.exec(path);
+  if (!match) return null;
+  return { src: match[1], folder: match[2] };
+}
+
+function moduleOf(path) {
+  return /^apps\/[^/]+\/src\/modules\/[^/]+/.exec(path)?.[0] ?? null;
+}
+
+function pluginOf(path) {
+  return /^apps\/[^/]+\/src\/modules\/[^/]+\/plugins\/[^/]+/.exec(path)?.[0] ?? null;
+}
+
+function inFramedPage(path) {
+  const plugin = pluginOf(path);
+  return plugin !== null && existsSync(join(ROOT, plugin, "index.html"));
+}
+
+const isOpen = (path) => /^apps\/server\/src\/shared\/(?:contract|protocol)(?:\/|$)/.test(path);
+
+function checkPlace(path) {
+  const { src, folder } = placeOf(path);
+  const worker = path === "apps/server/src/index.ts" || path === "apps/server/src/jobs.ts";
+  if (!worker && !FOLDERS.includes(folder)) {
+    report("L1", path, `code sits in one of ${src}/{${FOLDERS.join(",")}}/`);
   }
+}
 
-  const SERVER = "apps/server/src/";
-  const inServer = path.startsWith(SERVER) && !inTestFolder(path);
-
-  if (inServer) {
-    const rest = path.slice(SERVER.length);
-    const layered = /^(?:middleware|controller|job|service|repository|shared)\//.test(rest);
-    const entry = /^(?:index|jobs|app|env)\.ts$/.test(rest);
-    if (!layered && !entry) {
-      report(
-        "L1",
-        path,
-        "server code lives in middleware/, controller/, job/, service/, repository/ or shared/",
-      );
-    }
+function checkDirection({ path, targets }) {
+  const from = FOLDERS.indexOf(placeOf(path).folder);
+  if (from === -1) return;
+  for (const target of targets) {
+    const to = FOLDERS.indexOf(placeOf(target)?.folder);
+    if (to <= from || isOpen(target)) continue;
+    if (/\.module\.ts$/.test(path) && /\/src\/bootstrap\/plugins$/.test(target)) continue;
+    if (inFramedPage(path) && FOLDERS[to] === "shared") continue;
+    report("L2", path, `${FOLDERS[from]}/ must not import "${target}" of ${FOLDERS[to]}/`);
   }
+}
 
-  const answering =
-    /^apps\/server\/src\/controller\/[^/]+\.controller\.ts$/.test(path) ||
-    /^apps\/server\/src\/middleware\//.test(path);
-  if (inServer && answering) {
-    if (/\bc\s*\.\s*(?:json|body|text|html|newResponse)\s*\(|\bnew\s+Response\s*\(/.test(code)) {
-      report(
-        "L2",
-        path,
-        "answers go through shared/response; a refusal is thrown, never built here",
-      );
-    }
-  }
-
-  if (inServer) {
-    const layer = /^apps\/server\/src\/(middleware|controller|job|service|repository)\//.exec(
-      path,
-    )?.[1];
-    // Types describe data both sides share; only code dependencies count.
-    for (const specifier of valueImports) {
-      if (!specifier.startsWith(".")) continue;
-      const reachesController = /(?:^|\/)controller(?:\/|$)|\.controller$/.test(specifier);
-      const reachesMiddleware = /(?:^|\/)middleware(?:\/|$)/.test(specifier);
-      const reachesJob = /(?:^|\/)job(?:\/|$)|\.consumer$/.test(specifier);
-      const reachesService = /(?:^|\/)service(?:\/|$)|\.(?:service|object)$/.test(specifier);
-      const reachesWayIn = reachesController || reachesMiddleware || reachesJob;
-      if (layer === "repository" && (reachesWayIn || reachesService)) {
-        report("L3", path, `a repository must not import "${specifier}"`);
-      }
-      if (layer === "service" && reachesWayIn) {
-        report("L3", path, `a service must not import "${specifier}"`);
-      }
-      if (layer === "middleware" && (reachesController || reachesJob)) {
-        report("L3", path, `a middleware must not import "${specifier}"`);
-      }
-      if (layer === "controller" && reachesJob) {
-        report("L3", path, `a controller must not import "${specifier}"`);
-      }
-      if (layer === "job" && (reachesController || reachesMiddleware)) {
-        report("L3", path, `a job must not import "${specifier}"`);
-      }
-    }
-  }
-
-  if (inServer) {
-    const layer = /^apps\/server\/src\/(middleware|controller|job|service|repository)\//.exec(
-      path,
-    )?.[1];
-    for (const specifier of imports) {
-      if (!specifier.startsWith(".")) continue;
-      const target = join(path, "..", specifier).split(sep).join("/");
-      const owner =
-        /^apps\/server\/src\/(middleware|controller|job|service|repository)\/util(?:\/|$)/.exec(
-          target,
-        )?.[1];
-      if (owner && owner !== layer) {
-        report(
-          "U1",
-          path,
-          `${owner}/util is for the ${owner} layer only; shared helpers go in shared/`,
-        );
-      }
-    }
-  }
-
-  if (path.startsWith("packages/shared/src/protocol/") && !inTestFolder(path)) {
-    for (const specifier of imports) {
-      if (!specifier.startsWith(".") || specifier.startsWith("../")) {
-        report("P1", path, `the protocol must not import "${specifier}"`);
-      }
-    }
-  }
-
-  if (path.startsWith("packages/shared/src/contract/") && !inTestFolder(path)) {
-    for (const specifier of imports) {
-      const allowed =
-        specifier === "zod" || specifier.startsWith("./") || specifier.startsWith("../protocol");
-      if (!allowed) report("P2", path, `the contract must not import "${specifier}"`);
-    }
-  }
-
-  const PROVIDER = "apps/server/src/shared/provider/";
-  const vendor =
-    /^apps\/server\/src\/shared\/provider\/([^/]+)\/(?!index\.ts$|contract\.ts$)[^/]+\.ts$/.exec(
-      path,
-    );
-  const resolved = imports
-    .filter((specifier) => specifier.startsWith("."))
-    .map((specifier) => join(path, "..", specifier).split(sep).join("/"));
-
-  if (inServer && path !== `${PROVIDER}wiring.ts` && !vendor) {
-    for (const target of resolved) {
-      if (/^apps\/server\/src\/shared\/provider\/[^/]+\/(?!index$|contract$)[^/]+$/.test(target)) {
-        report(
-          "A1",
-          path,
-          `only shared/provider/wiring.ts may import a vendor's file ("${target}")`,
-        );
-      }
-    }
-  }
-
-  if (vendor) {
-    for (const target of resolved) {
-      if (target !== `${PROVIDER}${vendor[1]}/contract`) {
-        report("A2", path, `a vendor's file imports its module's contract only, not "${target}"`);
-      }
-    }
-  }
-
-  if (/^apps\/server\/src\/shared\/provider\/[^/]+\/contract\.ts$/.test(path)) {
-    if (resolved.length > 0) {
-      report("A3", path, `a contract imports nothing of the server, found "${resolved[0]}"`);
-    }
-  }
-
-  if (inServer && !path.startsWith(PROVIDER)) {
-    for (const target of resolved) {
-      if (
-        target.startsWith(PROVIDER) &&
-        !/^apps\/server\/src\/shared\/provider\/[^/]+(?:\/index)?$/.test(target)
-      ) {
-        report("A4", path, `import the provider module's entry, not "${target}"`);
-      }
-    }
-  }
-
-  if (inServer) {
-    const writesSql = /\.prepare\s*\(|\bsql\s*\.\s*exec\s*[<(]|\.exec\s*<[^>]*>\s*\(/.test(code);
-    if (writesSql && !path.startsWith(`${SERVER}repository/`)) {
-      report("S1", path, "SQL belongs in apps/server/src/repository/");
-    }
-  }
-
-  if (/\.policy\.ts$/.test(path)) {
-    for (const specifier of imports) {
-      const impure =
-        /^(?:hono|cloudflare:)/.test(specifier) ||
-        /shared\/(?:provider|database)/.test(specifier) ||
-        /(?:repository|store|service|controller|object)$/.test(specifier);
-      if (impure) report("S2", path, `a policy is pure and must not import "${specifier}"`);
+function checkFeatureHelpers({ path, targets }) {
+  for (const target of targets) {
+    const owner = /^(apps\/[^/]+\/src\/features\/[^/]+\/)util\//.exec(target)?.[1];
+    if (owner && !path.startsWith(owner)) {
+      report("U1", path, `"${target}" is for its own feature; shared helpers go in shared/`);
     }
   }
 }
 
-// C1: the scheduler and the jobs Worker's configuration must name the same cron
-// expressions, and the app Worker leaves crons and queue consumers to the jobs Worker.
-{
+function openToPlugin(path, target) {
+  if (isOpen(target)) return true;
+  const own = moduleOf(path);
+  if (target.startsWith(`${own}/ports/`)) return true;
+  if (target.startsWith(`${own}/`) && /\.(?:types|errors)$/.test(target)) return true;
+  return inFramedPage(path) && placeOf(target)?.folder === "shared";
+}
+
+function checkModules({ path, targets }) {
+  const own = moduleOf(path);
+  const plugin = pluginOf(path);
+  for (const target of targets) {
+    const reached = pluginOf(target);
+    if (reached && reached !== plugin && !/\/src\/bootstrap\/plugins\.ts$/.test(path)) {
+      report("A1", path, `only bootstrap/plugins.ts imports a plugin ("${target}")`);
+    } else if (plugin && reached !== plugin && !openToPlugin(path, target)) {
+      report("A2", path, `a plugin must not import "${target}"`);
+    }
+    if (path.startsWith(`${own}/ports/`) && /\/modules\/[^/]+\/(?:core|plugins)\//.test(target)) {
+      report("A3", path, `ports import nothing of the core or of a plugin ("${target}")`);
+    }
+    const other = moduleOf(target);
+    if (other && other !== own && target !== other && !reached) {
+      report("A4", path, `import the module's entry, not "${target}"`);
+    }
+  }
+}
+
+function checkModuleShapes(src) {
+  for (const name of readdirSync(join(ROOT, src, "modules"))) {
+    const module = `${src}/modules/${name}`;
+    const parts = readdirSync(join(ROOT, module));
+    if (!parts.includes("index.ts")) report("A5", module, "a module has an entry, index.ts");
+    const known = new Set(["index.ts", "core", "ports", "plugins", "migrations", "__test__"]);
+    for (const part of ["module", "types", "errors"]) known.add(`${name}.${part}.ts`);
+    for (const part of parts) {
+      if (!known.has(part)) report("A5", `${module}/${part}`, "not a part a module has");
+    }
+  }
+}
+
+const SERVER = "apps/server/src/";
+
+function layerOf(path) {
+  if (path.startsWith(`${SERVER}shared/middleware/`)) return "middleware";
+  const kind = /\.([a-z]+)(?:\.ts)?$/.exec(path)?.[1];
+  if (kind === "repository" || kind === "store") return "repository";
+  if (kind === "service" || kind === "object" || kind === "streams") return "service";
+  if (kind === "controller" || kind === "consumer") return kind;
+  return null;
+}
+
+const BARRED = {
+  repository: ["service", "middleware", "controller", "consumer"],
+  service: ["middleware", "controller", "consumer"],
+  controller: ["consumer"],
+  consumer: ["middleware", "controller"],
+};
+
+function checkLayers({ path, valueTargets }) {
+  const layer = layerOf(path);
+  for (const target of valueTargets) {
+    if (BARRED[layer]?.includes(layerOf(target))) {
+      report("L3", path, `a ${layer} must not import "${target}"`);
+    }
+  }
+}
+
+function checkAnswers({ path, code }) {
+  const layer = layerOf(path);
+  if (layer !== "controller" && layer !== "middleware") return;
+  if (/\bc\s*\.\s*(?:json|body|text|html|newResponse)\s*\(|\bnew\s+Response\s*\(/.test(code)) {
+    report("L4", path, "answers go through shared/response; a refusal is thrown, never built here");
+  }
+}
+
+function checkShared({ path, imports }) {
+  if (path.startsWith(`${SERVER}shared/protocol/`)) {
+    for (const specifier of imports) {
+      if (specifier.startsWith("./")) continue;
+      report("P1", path, `the protocol must not import "${specifier}"`);
+    }
+  }
+  if (path.startsWith(`${SERVER}shared/contract/`)) {
+    for (const specifier of imports) {
+      if (specifier === "zod" || /^(?:\.\/|\.\.\/protocol)/.test(specifier)) continue;
+      report("P2", path, `the contract must not import "${specifier}"`);
+    }
+  }
+}
+
+function checkStorage({ path, imports, code }) {
+  const writesSql = /\.prepare\s*\(|\bsql\s*\.\s*exec\s*[<(]|\.exec\s*<[^>]*>\s*\(/.test(code);
+  if (writesSql && layerOf(path) !== "repository") {
+    report("S1", path, "SQL belongs in a *.repository.ts or a *.store.ts");
+  }
+  if (!path.endsWith(".rules.ts")) return;
+  for (const specifier of imports) {
+    const impure =
+      /^(?:hono|cloudflare:)/.test(specifier) ||
+      /\/modules\//.test(specifier) ||
+      /(?:repository|store|service|controller|object)$/.test(specifier);
+    if (impure) report("S2", path, `rules are pure and must not import "${specifier}"`);
+  }
+}
+
+function checkCrons() {
   const readConfig = (name) =>
     JSON.parse(readFileSync(join(ROOT, "apps/server", name), "utf8").replace(/^\s*\/\/.*$/gm, ""));
   const jobs = readConfig("wrangler.jobs.jsonc");
   const configured = [...(jobs.triggers?.crons ?? [])].sort();
-  const scheduler = readFileSync(join(ROOT, "apps/server/src/job/cron.ts"), "utf8");
+  const scheduler = readFileSync(join(ROOT, SERVER, "bootstrap/cron.ts"), "utf8");
   const block = /export const CRON = \{([\s\S]*?)\} as const;/.exec(scheduler)?.[1] ?? "";
   const handled = [...block.matchAll(/"([^"]+)"/g)].map((match) => match[1]).sort();
   if (JSON.stringify(configured) !== JSON.stringify(handled)) {
@@ -281,6 +239,29 @@ for (const file of files) {
     );
   }
 }
+
+for (const file of files) {
+  const { path } = file;
+  const inTestFolder = path.includes("/__test__/");
+  if (/\.(?:test|spec)\.[cm]?tsx?$/.test(path) && !inTestFolder && !path.startsWith("e2e/")) {
+    report("T1", path, "test files belong in a `__test__/` folder beside the code they test");
+  }
+  if (placeOf(path) === null || inTestFolder) continue;
+
+  checkPlace(path);
+  checkDirection(file);
+  checkFeatureHelpers(file);
+  checkModules(file);
+  if (!path.startsWith(SERVER)) continue;
+
+  checkLayers(file);
+  checkAnswers(file);
+  checkShared(file);
+  checkStorage(file);
+}
+checkModuleShapes("apps/server/src");
+checkModuleShapes("apps/ui/src");
+checkCrons();
 
 if (findings.length === 0) {
   console.log(`structure: ${files.length} files checked, no findings`);

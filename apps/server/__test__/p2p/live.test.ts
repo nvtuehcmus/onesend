@@ -1,10 +1,10 @@
-import type { LanEvent, SessionEvent, SignalEvent } from "@onesend/shared/contract";
-import { routes } from "@onesend/shared/contract";
-import { randomBytes, toBase64Url } from "@onesend/shared/protocol";
 import { exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MAX_P2P_DEVICES } from "../../src/service/p2p.object";
+import type { LanEvent, SessionEvent, SignalEvent } from "../../src/shared/contract";
+import { routes } from "../../src/shared/contract";
+import { randomBytes, toBase64Url } from "../../src/shared/protocol";
+import { MAX_P2P_DEVICES } from "../../src/features/p2p/p2p.object";
 import type { Stream } from "../helpers";
 import { errorCode, streamOf } from "../helpers";
 
@@ -14,14 +14,12 @@ const isLan = (event: SessionEvent): event is LanEvent => event.type === "lan";
 const isSignal = (event: SessionEvent): event is SignalEvent => event.type === "signal";
 const message = () => toBase64Url(randomBytes(120));
 
-/** Asks for P2P mode's stream from an address; each test uses networks of its own. */
 function connect(ip: string, origin?: string): Promise<Response> {
   const headers = new Headers({ upgrade: "websocket", "cf-connecting-ip": ip });
   if (origin) headers.set("origin", origin);
   return exports.default.fetch(new Request(`${ORIGIN}${routes.p2pLive()}`, { headers }));
 }
 
-/** A device in P2P mode, with the id the server gave it. */
 async function enter(ip: string): Promise<{ stream: Stream; id: string }> {
   const stream = streamOf(await connect(ip));
   const { self } = await stream.next(isLan);
@@ -70,7 +68,6 @@ describe("P2P mode's stream", () => {
     expect(await one.stream.quiet(isSignal)).toBe(true);
     expect(await three.stream.quiet(isSignal)).toBe(true);
 
-    // What is not a message for a device is ignored, and the stream stays open.
     for (const junk of ["not json", "{}", '{"type":"signal","to":"x","data":"!"}']) {
       one.stream.send(junk);
     }

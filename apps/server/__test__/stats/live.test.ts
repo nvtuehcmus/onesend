@@ -1,34 +1,28 @@
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
+import { afterEach, describe, expect, it } from "vitest";
+
 import {
   countingDay,
   LiveStats,
   routes,
   STATS_NEW_PARAM,
   STATS_VIEW_PARAM,
-} from "@onesend/shared/contract";
-import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { env, exports } from "cloudflare:workers";
-import { afterEach, describe, expect, it } from "vitest";
-
-import { MAX_STREAMS_PER_NETWORK, PRESENCE_NAME } from "../../src/service/presence.policy";
+} from "../../src/shared/contract";
+import { MAX_STREAMS_PER_NETWORK, PRESENCE_NAME } from "../../src/features/stats/presence.object";
 import { errorCode } from "../helpers";
 
 const ORIGIN = "https://onesend.test";
 
 interface Options {
-  /** A page load (`STATS_VIEW_PARAM`). */
   view?: boolean;
-  /** A browser not yet counted today (`STATS_NEW_PARAM`). */
   fresh?: boolean;
-  /** The caller's address; each test uses its own network. */
   ip?: string;
   origin?: string;
 }
 
-/** One page's connection to the counter, with a queue of the numbers it heard. */
 interface Counter {
-  /** What the page heard on connecting. */
   first: LiveStats;
-  /** The next numbers that pass `test`; earlier ones are dropped. Rejects after `ms`. */
   next: (test?: (stats: LiveStats) => boolean, ms?: number) => Promise<LiveStats>;
   close: () => void;
 }
@@ -79,7 +73,6 @@ async function openCounter(options: Options = {}): Promise<Counter> {
   return counter;
 }
 
-/** Pages the object counts as open right now. */
 function openPages(): Promise<number> {
   return runInDurableObject(
     presence(),
@@ -96,12 +89,10 @@ async function until(check: () => Promise<boolean>, ms = 2000): Promise<void> {
   }
 }
 
-/** Runs the object's alarm now: the broadcast and the copy that wait for it. */
 async function settle(): Promise<void> {
   await runDurableObjectAlarm(presence());
 }
 
-// Each test closes the pages it opened, so the next one starts with none.
 afterEach(async () => {
   for (const counter of opened.splice(0)) counter.close();
   await until(async () => (await openPages()) === 0);
@@ -122,12 +113,8 @@ describe("the visit counter", () => {
 
   it("counts nothing for a reconnection or for a browser already counted today", async () => {
     const before = (await openCounter({ ip: "198.51.100.11" })).first;
-    // A page load from a browser counted earlier today: a view, not a visitor.
     const again = await openCounter({ view: true, ip: "198.51.100.11" });
-    // The same page after a dropped connection: neither.
     const reconnected = await openCounter({ ip: "198.51.100.11" });
-    // A reconnection that still says `new`, from a page open since an earlier
-    // day or one whose storage is blocked: a browser counts only with a page load.
     const stale = await openCounter({ fresh: true, ip: "198.51.100.11" });
 
     expect(again.first).toMatchObject({ today: before.today, total: before.total });
@@ -137,7 +124,6 @@ describe("the visit counter", () => {
 
   it("reads its numbers back from storage after leaving memory", async () => {
     const before = await openCounter({ view: true, fresh: true, ip: "198.51.100.19" });
-    // Idle, the object hibernates: its memory goes and its pages stay connected.
     await evictDurableObject(presence());
     const after = await openCounter({ view: true, fresh: true, ip: "198.51.100.19" });
 
@@ -169,13 +155,10 @@ describe("the visit counter", () => {
 
     const refused = await connect({ ip });
     expect(refused.status).toBe(429);
-    // Another network is not affected.
     await expect(openCounter({ ip: "198.51.100.16" })).resolves.toBeDefined();
   });
 
   it("copies the day's totals to the database for npm run stats", async () => {
-    // The copy waits a minute after the previous one; start this test without
-    // one. The object reads that once per wake, so it is woken afresh.
     await runInDurableObject(presence(), (_, state) => state.storage.kv.put("flushedAt", 0));
     await evictDurableObject(presence());
     await openCounter({ view: true, fresh: true, ip: "198.51.100.17" });
