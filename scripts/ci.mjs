@@ -13,10 +13,13 @@ const steps = [
   ["types:root", "npx", ["tsc", "-p", "tsconfig.json"]],
   ["test", "npx", ["vitest", "run"]],
   ["build", "npx", ["turbo", "build"]],
+  // From apps/ui, as deploy.mjs runs them: from the root, npx would take any
+  // wrangler on the PATH whenever npm does not hoist the package's own.
   ...Object.entries(FRAMES).map(([frame, plugin]) => [
     frame,
     "npx",
-    ["wrangler", "deploy", "--dry-run", "-c", `apps/ui/${plugin}/wrangler.jsonc`],
+    ["wrangler", "deploy", "--dry-run", "-c", `${plugin}/wrangler.jsonc`],
+    { cwd: "apps/ui" },
   ]),
   ["audit", "npm", ["audit", "--omit=dev"]],
   // The dev tools run here and on the machine that deploys, which holds the
@@ -28,10 +31,10 @@ const steps = [
 if (process.argv.includes("--e2e")) steps.push(["e2e", "npx", ["playwright", "test"]]);
 
 const results = [];
-for (const [name, command, args] of steps) {
+for (const [name, command, args, options] of steps) {
   console.log(`\n── ${name} ${"─".repeat(Math.max(0, 60 - name.length))}`);
   const started = Date.now();
-  const { status } = spawnSync(command, args, { stdio: "inherit" });
+  const { status } = spawnSync(command, args, { stdio: "inherit", ...options });
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   results.push({ name, ok: status === 0, seconds });
   if (status !== 0) break;
