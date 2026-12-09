@@ -1,5 +1,6 @@
 import { Fragment, useState } from "react";
 
+import { SOURCE_URL } from "../config/source";
 import { ConsentBanner } from "../features/analytics/ConsentBanner";
 import { ChatCorner } from "../features/chat/ChatCorner";
 import { StartPage } from "../features/home/StartPage";
@@ -10,6 +11,7 @@ import { PostagePaid } from "../features/sponsor/PostagePaid";
 import { SupportPeek } from "../features/sponsor/SupportPeek";
 import { LiveCount } from "../features/stats/LiveCount";
 import { UpgradeButton } from "../features/upgrade/UpgradeButton";
+import { GithubMark } from "../shared/components/GithubMark";
 import { InternalLink } from "../shared/components/InternalLink";
 import { later } from "../shared/components/later";
 import { Button, cx, RubberStamp, Sheet, SheetTop } from "../shared/components/ui";
@@ -71,6 +73,25 @@ function LanguageSwitch() {
   );
 }
 
+// A new tab, so a session's page and its transfers stay open behind it. Below 360px (a Galaxy
+// Fold's outer screen is 344px) the header has no room for it beside the logo, the upgrade
+// sticker and EN/VI, so it would push the page sideways.
+function SourceLink() {
+  const { t } = useI18n();
+  return (
+    <a
+      href={SOURCE_URL}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={t("nav.source")}
+      title={t("nav.source")}
+      className="-m-1 p-1 text-desk-soft hover:text-desk-ink max-[360px]:hidden"
+    >
+      <GithubMark />
+    </a>
+  );
+}
+
 const PEEK = <SupportPeek />;
 
 function NotFound() {
@@ -109,9 +130,10 @@ export function App() {
             onesend
           </span>
         </InternalLink>
-        <div className="flex items-center gap-3 sm:gap-5">
+        <div className="flex items-center gap-2 sm:gap-5">
           <UpgradeButton />
           <LanguageSwitch />
+          <SourceLink />
         </div>
       </header>
 

@@ -4,6 +4,7 @@ import { localeOfPath } from "./router";
 
 const en = {
   "nav.language": "Language",
+  "nav.source": "Source code on GitHub",
   "footer.aup": "Acceptable use",
   "footer.terms": "Terms",
   "footer.privacy": "Privacy",
@@ -494,6 +495,7 @@ export type MessageKey = keyof typeof en;
 
 const vi: Record<MessageKey, string> = {
   "nav.language": "Ngôn ngữ",
+  "nav.source": "Mã nguồn trên GitHub",
   "footer.aup": "Quy định sử dụng",
   "footer.terms": "Điều khoản",
   "footer.privacy": "Quyền riêng tư",

@@ -366,6 +366,14 @@ describe("the prerendered pages", () => {
     expect(guide).not.toMatch(/href="\/(?!en)[a-z]/);
   });
 
+  it("link to the source code on GitHub in a new tab, named in their own language", () => {
+    const link = '<a href="https://github.com/nvtuehcmus/onesend" target="_blank" rel="noreferrer"';
+    expect(rootOf(files.get("index.html")!)).toContain(`${link} aria-label="Mã nguồn trên GitHub"`);
+    expect(rootOf(files.get("en/policy/terms.html")!)).toContain(
+      `${link} aria-label="Source code on GitHub"`,
+    );
+  });
+
   it("hold only the app in the root, and no style attribute the page's policy would refuse", () => {
     for (const [file, html] of files) {
       if (!file.endsWith(".html")) continue;
