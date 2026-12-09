@@ -13,6 +13,11 @@ async function caretAt(note: Locator, where: "start" | "end"): Promise<void> {
 }
 
 test.describe("devices on the same network", () => {
+  test.skip(
+    ({ browserName }) => Boolean(process.env.CI) && browserName === "webkit",
+    "GitHub's machines never connect two WebKit pages directly; it runs locally",
+  );
+
   test("take a file straight from the device that sent it, not from the server", async ({
     browser,
     baseURL,

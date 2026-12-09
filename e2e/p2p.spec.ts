@@ -17,6 +17,11 @@ async function deviceNamed(browser: Browser, baseURL: string | undefined, name: 
 }
 
 test.describe("P2P mode", () => {
+  test.skip(
+    ({ browserName }) => Boolean(process.env.CI) && browserName === "webkit",
+    "GitHub's machines never connect two WebKit pages directly; it runs locally",
+  );
+
   test("connects two devices on one network once both people want to, and moves files and text between them", async ({
     browser,
     baseURL,

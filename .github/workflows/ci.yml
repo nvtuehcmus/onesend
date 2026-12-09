@@ -30,22 +30,22 @@ jobs:
       - run: npm run ci
 
   e2e:
-    name: Browser tests (${{ matrix.browser }})
-    # WebKit has WebRTC only on macOS, and on a Linux runner Firefox's player
-    # never starts, so those two run on macOS.
+    name: Browser tests (${{ matrix.label }})
+    # WebKit runs on macOS, the engine Safari uses; on Linux it has no WebRTC
+    # and plays sound its own way. Firefox runs on Linux, the only runner where
+    # its P2P connects. The few tests a runner cannot run skip themselves there
+    # and still run locally. WebKit is the slowest, so it is split in two.
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     needs: check
     strategy:
       fail-fast: false
       matrix:
         include:
-          - browser: chromium
-            os: ubuntu-latest
-          - browser: firefox
-            os: macos-latest
-          - browser: webkit
-            os: macos-latest
+          - { label: chromium, browser: chromium, os: ubuntu-latest, shard: 1/1 }
+          - { label: firefox, browser: firefox, os: ubuntu-latest, shard: 1/1 }
+          - { label: webkit 1/2, browser: webkit, os: macos-latest, shard: 1/2 }
+          - { label: webkit 2/2, browser: webkit, os: macos-latest, shard: 2/2 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,10 +56,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: npm run test:e2e -- --project=${{ matrix.browser }}
+      - run: npm run test:e2e -- --project=${{ matrix.browser }} --shard=${{ matrix.shard }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-traces-${{ matrix.browser }}
+          name: playwright-traces-${{ matrix.browser }}-${{ strategy.job-index }}
           path: test-results/
           retention-days: 7

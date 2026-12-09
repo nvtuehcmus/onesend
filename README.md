@@ -148,7 +148,7 @@ npx wrangler d1 execute onesend --remote --command "UPDATE settings SET value = 
 
 ## How onesend.click is deployed
 
-onesend.click is deployed from GitHub. Only the maintainer can merge or push into `main`. Each push there runs CI, and once all of its jobs pass (the checks, then the browser tests: Chromium on Linux, Firefox and WebKit on macOS), `.github/workflows/deploy.yml` runs `scripts/deploy.mjs`, which deploys in the order above: the migrations, the pages shown in frames, the app, then the jobs Worker. It first reads which version of each Worker is live, stops at the first failure, and ends the run's summary with each Worker's previous version and the `wrangler rollback` command that puts it back.
+onesend.click is deployed from GitHub. Only the maintainer can merge or push into `main`. Each push there runs CI, and once all of its jobs pass (the checks, then the browser tests: Chromium and Firefox on Linux, WebKit on macOS), `.github/workflows/deploy.yml` runs `scripts/deploy.mjs`, which deploys in the order above: the migrations, the pages shown in frames, the app, then the jobs Worker. It first reads which version of each Worker is live, stops at the first failure, and ends the run's summary with each Worker's previous version and the `wrangler rollback` command that puts it back.
 
 - The Cloudflare token (`CLOUDFLARE_API_TOKEN`) and the Google Analytics property (`VITE_GA_MEASUREMENT_ID`) are kept in the repository's `production` environment, which admits only `main`.
 - Nothing is deployed unless the repository variable `DEPLOY_ENABLED` is `true`, so a fork only runs the checks.

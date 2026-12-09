@@ -211,7 +211,14 @@ test.describe("a file shown in the page", () => {
     await receiver.context.close();
   });
 
-  test("plays a sound from any part of it, fetching no more than it plays", async ({ browser }) => {
+  test("plays a sound from any part of it, fetching no more than it plays", async ({
+    browser,
+    browserName,
+  }) => {
+    test.skip(
+      Boolean(process.env.CI) && process.platform === "linux" && browserName === "firefox",
+      "Firefox plays no sound on GitHub's Linux machines; it runs locally and in the other browsers",
+    );
     const sender = await newDevice(browser);
     const receiver = await newDevice(browser);
     const bytes = 80 * MiB;
