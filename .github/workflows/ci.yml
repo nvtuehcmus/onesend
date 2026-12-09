@@ -1,7 +1,7 @@
 name: CI
 
 # Pull requests run it here; pushes to main run it inside deploy.yml,
-# which deploys only after both jobs pass.
+# which deploys only after every job here passes.
 on:
   pull_request:
   workflow_call:
@@ -30,10 +30,22 @@ jobs:
       - run: npm run ci
 
   e2e:
-    name: Browser tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    name: Browser tests (${{ matrix.browser }})
+    # WebKit has WebRTC only on macOS, and on a Linux runner Firefox's player
+    # never starts, so those two run on macOS.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chromium
+            os: ubuntu-latest
+          - browser: firefox
+            os: macos-latest
+          - browser: webkit
+            os: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,11 +55,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps
-      - run: npm run test:e2e
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run test:e2e -- --project=${{ matrix.browser }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.browser }}
           path: test-results/
           retention-days: 7

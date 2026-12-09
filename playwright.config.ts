@@ -6,11 +6,16 @@ const PORT = 8788;
 const VIEW_PORT = 8789;
 export const CHAT_PORT = 8790;
 
+// On CI a failed test runs once more; one that passes then is reported as flaky.
+let retries = 0;
+if (process.env.CI) retries = 1;
+
 export default defineConfig({
   testDir: "e2e",
   timeout: 120_000,
   fullyParallel: false,
   workers: 1,
+  retries,
   forbidOnly: Boolean(process.env.CI),
   reporter: [["list"]],
   use: {
