@@ -4,7 +4,7 @@ Thank you for helping. Report bugs and ideas as issues. Report security problems
 
 ## A pull request
 
-- Run `npm run ci` first, and `npm run ci -- --e2e` when you change what the browser does. A pull request runs the same checks.
+- Run `npm run ci` first, and `npm run ci -- --e2e` when you change what the browser does. A pull request runs `npm run ci` again; the browser tests run only on your machine.
 - Keep to the layout that `scripts/check-structure.mjs` checks and to the style that ESLint and Prettier check.
 - Write code and comments in English.
 
