@@ -81,6 +81,11 @@ jobs:
       - name: Check the live site
         if: inputs.dry_run != true
         run: |
-          for url in https://onesend.click/ https://onesend.click/api/config https://check.onesend.click/ https://chat.onesend.click/ https://view.onesend.click/; do
+          for url in https://onesend.click/ https://onesend.click/pay https://onesend.click/api/config https://check.onesend.click/ https://chat.onesend.click/ https://view.onesend.click/; do
             curl -fsS -o /dev/null -w "%{http_code} $url\n" --retry 4 --retry-delay 5 --retry-all-errors "$url"
           done
+          # An address with no page answers 404, not the start page.
+          missing=https://onesend.click/khong-co-trang-nay
+          code=$(curl -sS -o /dev/null -w "%{http_code}" --retry 4 --retry-delay 5 "$missing")
+          echo "$code $missing"
+          test "$code" = 404

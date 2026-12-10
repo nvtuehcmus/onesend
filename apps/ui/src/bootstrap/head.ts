@@ -26,5 +26,8 @@ export function pageHead(route: Route, locale: Locale): PageHead {
   }
   const description = translate(locale, "seo.description");
   if (route.name === "home") return { title: translate(locale, "seo.title"), description };
+  if (route.name === "not-found") {
+    return { title: `${translate(locale, "notFound.title")} — onesend`, description };
+  }
   return { title: "onesend", description };
 }

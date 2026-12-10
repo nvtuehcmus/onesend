@@ -5,6 +5,7 @@ import { formatBytes, formatDuration, percent } from "../format";
 import { LOCALES, MESSAGE_KEYS, translate } from "../i18n";
 import { Markdown } from "../markdown";
 import {
+  APP_PATHS,
   GUIDES,
   homePath,
   isPublic,
@@ -16,6 +17,21 @@ import {
 } from "../router";
 
 const UNITS = { day: "d", hour: "h", minute: "min", second: "s" };
+
+// How Workers Static Assets reads a `_redirects` pattern: `*` is anything, `:name` one part of
+// the path, and the pattern spans the whole path.
+function matches(pattern: string, path: string): boolean {
+  const parts = pattern
+    .split("*")
+    .map((part) => part.replace(/[-/\\^$+?.()|[\]{}]/g, "\\$&").replace(/:[A-Za-z]\w*/g, "[^/]+"));
+  return new RegExp(`^${parts.join(".*")}$`).test(path);
+}
+
+function drawnInBrowser(path: string): boolean {
+  return Object.values(APP_PATHS).some((patterns) =>
+    patterns.some((pattern) => matches(pattern, path)),
+  );
+}
 
 describe("formatting", () => {
   it("writes sizes in binary multiples", () => {
@@ -149,6 +165,35 @@ describe("routes", () => {
       expect(parseRoute(path), path).toEqual({ name: "not-found" });
       expect(localeOfPath(path), path).toBeNull();
     }
+  });
+
+  it("send the start page's HTML to the pages only the browser draws, and to nothing else", () => {
+    for (const [name, patterns] of Object.entries(APP_PATHS)) {
+      for (const pattern of patterns) {
+        expect(parseRoute(pattern.replace(":code", "12345678")).name, pattern).toBe(name);
+      }
+    }
+    for (const path of ["/s/12345678", "/s/12345678/", "/s/1234%205678", "/s/1234-5678", "/pay"]) {
+      expect(isPublic(parseRoute(path)), path).toBe(false);
+      expect(parseRoute(path), path).not.toEqual({ name: "not-found" });
+      expect(drawnInBrowser(path), path).toBe(true);
+    }
+    for (const path of [
+      "/s",
+      "/s/",
+      "/s/12345678/x",
+      "/pay/",
+      "/en/pay",
+      "/en/s/12345678",
+      "/khong-co-trang-nay",
+      "/_next/static/media/463dafcda517f24f-s.p.woff",
+    ]) {
+      expect(parseRoute(path), path).toEqual({ name: "not-found" });
+      expect(drawnInBrowser(path), path).toBe(false);
+    }
+    // A pattern cannot read a code, so a malformed one gets the app, which says it is not found.
+    expect(drawnInBrowser("/s/abc")).toBe(true);
+    expect(parseRoute("/s/abc")).toEqual({ name: "not-found" });
   });
 });
 

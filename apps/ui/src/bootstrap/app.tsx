@@ -96,7 +96,7 @@ const PEEK = <SupportPeek />;
 
 function NotFound() {
   const { t, locale } = useI18n();
-  useTitle("onesend");
+  useTitle(`${t("notFound.title")} — onesend`);
   return (
     <Sheet size="narrow">
       <RubberStamp>{t("notFound.stamp")}</RubberStamp>

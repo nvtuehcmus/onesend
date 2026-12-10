@@ -19,6 +19,8 @@ export type Route =
 
 export type PublicRoute = Extract<Route, { name: "home" | "p2p" | "policy" | "guide" }>;
 
+export type AppRoute = Exclude<Route, PublicRoute | { name: "not-found" }>;
+
 export const POLICIES: readonly PolicyName[] = ["acceptable-use", "terms", "privacy"];
 
 export const GUIDES: readonly GuideName[] = [
@@ -51,6 +53,14 @@ export const PUBLIC_ROUTES: readonly PublicRoute[] = [
   ...GUIDES.map((guide): PublicRoute => ({ name: "guide", guide })),
   ...POLICIES.map((document): PublicRoute => ({ name: "policy", document })),
 ];
+
+// The addresses of the pages only the browser draws, as `_redirects` patterns, the ones with
+// no placeholder first. No file is built for them: the build sends them the start page's HTML,
+// which the app replaces, while any other address with no file is answered with 404.
+export const APP_PATHS: Record<AppRoute["name"], readonly string[]> = {
+  pay: [PAY_PATH],
+  session: ["/s/:code", "/s/:code/"],
+};
 
 function decodePart(part: string): string | null {
   try {

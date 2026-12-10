@@ -7,12 +7,21 @@ import { GUIDE_DOCUMENTS, guideHeading, guideQuestions } from "../features/guide
 import type { Locale } from "../shared/lib/i18n";
 import { LOCALES, setRenderedLocale, translate } from "../shared/lib/i18n";
 import type { PublicRoute } from "../shared/lib/router";
-import { homePath, pagePath, PUBLIC_ROUTES, setRenderedPath } from "../shared/lib/router";
+import {
+  APP_PATHS,
+  homePath,
+  pagePath,
+  PUBLIC_ROUTES,
+  setRenderedPath,
+} from "../shared/lib/router";
 import { App } from "./app";
 import { pageHead } from "./head";
 import { headersFile } from "./headers";
 
 const DEFAULT_LOCALE: Locale = "vi";
+
+// The not-found page is drawn for the address its file is also served at: no route has it.
+const NOT_FOUND_PATH = "/404";
 
 const OG_LOCALE: Record<Locale, string> = { en: "en_US", vi: "vi_VN" };
 
@@ -188,13 +197,16 @@ function headOf(route: PublicRoute, locale: Locale, origin: string): string {
   return tags.join("\n    ");
 }
 
-export async function renderPage(
-  template: string,
-  route: PublicRoute,
-  locale: Locale,
-  origin: string,
-): Promise<string> {
-  const path = pagePath(route, locale);
+interface Drawing {
+  path: string;
+  locale: Locale;
+  head: string;
+  // Whether the app takes this HTML over at its address (main.tsx and public/boot.js) or
+  // throws it away and draws the page itself.
+  takenOver: boolean;
+}
+
+async function draw(template: string, { path, locale, head, takenOver }: Drawing): Promise<string> {
   setRenderedPath(path);
   setRenderedLocale(locale);
   const { prelude } = await prerender(
@@ -205,13 +217,36 @@ export async function renderPage(
   const rendered = await new Response(prelude).text();
   const hints = /^(?:<link rel="preload"[^>]*\/>)*/.exec(rendered)![0];
   const body = rendered.slice(hints.length);
-  let html = replaceOnce(
-    template,
-    `<html lang="${DEFAULT_LOCALE}">`,
-    `<html lang="${locale}" data-prerendered="${path}">`,
-  );
-  html = replaceOnce(html, "<title>onesend</title>", `${headOf(route, locale, origin)}${hints}`);
+  let opening = `<html lang="${locale}">`;
+  if (takenOver) opening = `<html lang="${locale}" data-prerendered="${path}">`;
+  let html = replaceOnce(template, `<html lang="${DEFAULT_LOCALE}">`, opening);
+  html = replaceOnce(html, "<title>onesend</title>", `${head}${hints}`);
   return replaceOnce(html, '<div id="root"></div>', `<div id="root">${body}</div>`);
+}
+
+export async function renderPage(
+  template: string,
+  route: PublicRoute,
+  locale: Locale,
+  origin: string,
+): Promise<string> {
+  const path = pagePath(route, locale);
+  return draw(template, { path, locale, head: headOf(route, locale, origin), takenOver: true });
+}
+
+// The page sent with status 404 for an address that has no file (`not_found_handling` in
+// apps/server/wrangler.jsonc). It is no address's own page, so it names none, and the app
+// draws itself anew, in the language the visitor reads.
+async function renderNotFound(template: string): Promise<string> {
+  const locale = DEFAULT_LOCALE;
+  const { title } = pageHead({ name: "not-found" }, locale);
+  const head = [`<title>${attribute(title)}</title>`, '<meta name="robots" content="noindex" />'];
+  return draw(template, {
+    path: NOT_FOUND_PATH,
+    locale,
+    head: head.join("\n    "),
+    takenOver: false,
+  });
 }
 
 function sitemap(origin: string): string {
@@ -249,6 +284,16 @@ function robots(origin: string): string {
   ].join("\n");
 }
 
+function redirects(): string {
+  const lines = [
+    "# Written by the build from APP_PATHS (apps/ui/src/shared/lib/router.ts): edit that, not this.",
+    "",
+  ];
+  for (const path of Object.values(APP_PATHS).flat()) lines.push(`${path} / 200`);
+  lines.push("");
+  return lines.join("\n");
+}
+
 export async function build(
   template: string,
   origin: string,
@@ -264,8 +309,10 @@ export async function build(
       files.push({ file: fileOf(path), content });
     }
   }
+  files.push({ file: "404.html", content: await renderNotFound(template) });
   files.push({ file: "sitemap.xml", content: sitemap(origin) });
   files.push({ file: "robots.txt", content: robots(origin) });
   files.push({ file: "_headers", content: headersFile(paths, measurementId !== null) });
+  files.push({ file: "_redirects", content: redirects() });
   return files;
 }
