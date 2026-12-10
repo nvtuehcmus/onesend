@@ -61,6 +61,66 @@ test.describe("what search engines and link previews see", () => {
     expect(sitemap.match(/<loc>/g)).toHaveLength(20);
     expect(sitemap).toMatch(/<loc>https?:\/\/\S+\/en\/send-large-files<\/loc>\n\s+<lastmod>/);
   });
+
+  test("answers an address with no page with 404 and the not-found page, kept out of the index", async ({
+    request,
+  }) => {
+    for (const path of [
+      "/khong-co-trang-nay",
+      "/en/no-such-page",
+      "/_next/static/media/463dafcda517f24f-s.p.woff",
+      "/s/12345678/x",
+      "/pay/",
+      "/policy",
+    ]) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(404);
+      expect(response.headers()["content-security-policy"], path).toContain("default-src 'none'");
+      const html = await response.text();
+      expect(html, path).toContain("<title>Không tìm thấy trang — onesend</title>");
+      expect(html, path).toContain('<meta name="robots" content="noindex" />');
+      expect(html, path).not.toContain('rel="canonical"');
+    }
+  });
+
+  test("answers the pages only the browser draws with the start page's HTML, as before", async ({
+    request,
+  }) => {
+    const home = await (await request.get("/")).text();
+    for (const path of ["/s/12345678", "/s/1234-5678/", "/pay"]) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(200);
+      expect(response.headers()["x-robots-tag"], path).toBe("noindex, nofollow");
+      expect(await response.text(), path).toBe(home);
+    }
+  });
+});
+
+test.describe("an address with no page, in the browser", () => {
+  test.use({ locale: "en-US" });
+
+  test("shows the not-found page in the visitor's language, and leads home", async ({ page }) => {
+    const problems: string[] = [];
+    page.on("console", (message) => {
+      // The browser reports the page's own 404 as a resource that failed to load.
+      if (message.type() === "error" && !message.text().includes("404")) {
+        problems.push(message.text());
+      }
+    });
+    page.on("pageerror", (error) => problems.push(error.message));
+
+    const response = await page.goto("/khong-co-trang-nay");
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
+    await expect(page).toHaveTitle("Page not found — onesend");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.locator("html")).not.toHaveAttribute("data-shell");
+
+    await page.getByRole("button", { name: "Back to start" }).click();
+    await expect(page).toHaveURL(/\/en$/);
+    await expect(page.getByTestId("free-limits")).toBeVisible();
+    expect(problems).toEqual([]);
+  });
 });
 
 test.describe("the prerendered pages in the browser", () => {

@@ -240,8 +240,15 @@ function rulesOf(headers: string): Map<string, string[]> {
 }
 
 describe("the prerendered pages", () => {
-  it("are the start page, P2P mode, the guides and the policies in each language, with a sitemap, robots.txt and the headers", () => {
-    const expected = [...PAGES.map((page) => page.file), "sitemap.xml", "robots.txt", "_headers"];
+  it("are the start page, P2P mode, the guides and the policies in each language, with the not-found page, a sitemap, robots.txt, the headers and the redirects", () => {
+    const expected = [
+      ...PAGES.map((page) => page.file),
+      "404.html",
+      "sitemap.xml",
+      "robots.txt",
+      "_headers",
+      "_redirects",
+    ];
     expect([...files.keys()].sort()).toEqual(expected.sort());
   });
 
@@ -397,6 +404,42 @@ describe("the prerendered pages", () => {
   it("refuse a template that has lost one of its markers", async () => {
     const broken = template.replace('<div id="root"></div>', "<main></main>");
     await expect(build(broken, ORIGIN)).rejects.toThrow(/exactly once/);
+  });
+});
+
+describe("the not-found page", () => {
+  const html = files.get("404.html")!;
+
+  it("is the app's own, saying so", () => {
+    expect(titleOf(html)).toBe("Không tìm thấy trang — onesend");
+    expect(rootOf(html)).toContain('<span class="rubber">Hoàn về người gửi</span>');
+    expect(rootOf(html)).toMatch(/<h1[^>]*>Không tìm thấy trang<\/h1>/);
+    expect(rootOf(html)).toContain('href="/policy/terms"');
+  });
+
+  it("keeps out of search engines and names no address, so the app draws itself anew", () => {
+    expect(html).toContain('<meta name="robots" content="noindex" />');
+    expect(html).toContain('<html lang="vi">');
+    expect(html).not.toContain("data-prerendered");
+    for (const tag of [
+      'rel="canonical"',
+      'rel="alternate"',
+      'property="og:',
+      'name="description"',
+      "application/ld+json",
+    ]) {
+      expect(html, tag).not.toContain(tag);
+    }
+  });
+});
+
+describe("the redirects file", () => {
+  it("sends the pages only the browser draws the start page, the fixed address first", () => {
+    const rules = files
+      .get("_redirects")!
+      .split("\n")
+      .filter((line) => line !== "" && !line.startsWith("#"));
+    expect(rules).toEqual(["/pay / 200", "/s/:code / 200", "/s/:code/ / 200"]);
   });
 });
 

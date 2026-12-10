@@ -39,7 +39,8 @@ const WORKERS = [
     part: "app",
     folder: "apps/server",
     config: "wrangler.jsonc",
-    built: "apps/ui/dist/index.html",
+    // The last file the build writes into dist/: without it a session's address answers 404.
+    built: "apps/ui/dist/_redirects",
   },
   { part: "jobs", folder: "apps/server", config: "wrangler.jobs.jsonc", built: null },
 ];
